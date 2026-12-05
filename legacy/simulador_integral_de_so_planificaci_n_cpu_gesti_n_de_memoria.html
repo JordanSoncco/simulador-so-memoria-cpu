@@ -1,0 +1,2200 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SO Studio — Gestión de Memoria y Planificación</title>
+
+  <!-- Tipografía técnica: Plus Jakarta Sans + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            canvas: { light: '#f4f5f7', dark: '#0b0c0f' },
+            surface: { light: '#ffffff', dark: '#13151a' },
+            subtle: { light: '#f8f9fb', dark: '#181b22' },
+            hairline: { light: '#e4e6eb', dark: '#232732' },
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Patrones técnicos sutiles estilo Instrumentos de Telemetría */
+    .hatch-fi {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(225, 29, 72, 0.18),
+        rgba(225, 29, 72, 0.18) 5px,
+        rgba(225, 29, 72, 0.04) 5px,
+        rgba(225, 29, 72, 0.04) 10px
+      );
+    }
+    .hatch-free {
+      background-image: radial-gradient(rgba(100, 116, 139, 0.22) 1px, transparent 1px);
+      background-size: 8px 8px;
+    }
+    .hatch-so {
+      background-image: repeating-linear-gradient(
+        45deg,
+        rgba(15, 23, 42, 0.07),
+        rgba(15, 23, 42, 0.07) 6px,
+        transparent 6px,
+        transparent 12px
+      );
+    }
+    .dark .hatch-so {
+      background-image: repeating-linear-gradient(
+        45deg,
+        rgba(255, 255, 255, 0.07),
+        rgba(255, 255, 255, 0.07) 6px,
+        transparent 6px,
+        transparent 12px
+      );
+    }
+    /* Scrubber minimalista */
+    input[type="range"].studio-range {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      border-radius: 9999px;
+      background: #d4d7df;
+      outline: none;
+    }
+    .dark input[type="range"].studio-range { background: #262b36; }
+    input[type="range"].studio-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 9999px;
+      background: #111827;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.28);
+      cursor: pointer;
+    }
+    .dark input[type="range"].studio-range::-webkit-slider-thumb {
+      background: #f8fafc;
+      border-color: #0b0c0f;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.35); border-radius: 9999px; }
+    @media print { .no-print { display: none !important; } }
+  </style>
+</head>
+<body class="bg-canvas-light dark:bg-canvas-dark text-zinc-900 dark:text-zinc-100 font-sans antialiased min-h-screen selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900">
+
+  <!-- Toast discreto -->
+  <div id="toast-box" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
+
+  <!-- ===================================================================== -->
+  <!-- BARRA SUPERIOR MINIMALISTA (ESTILO STUDIO / IDE)                      -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-40 h-14 bg-surface-light/90 dark:bg-surface-dark/90 backdrop-blur-md border-b border-hairline-light dark:border-hairline-dark no-print">
+    <div class="max-w-[1440px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
+      <!-- Marca minimal -->
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="w-7 h-7 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 flex items-center justify-center font-mono text-xs font-bold tracking-tighter">
+          SO
+        </div>
+        <span class="font-bold text-sm tracking-tight hidden sm:inline">Memory &amp; CPU Studio</span>
+      </div>
+
+      <!-- Selector Principal de Módulo -->
+      <nav class="flex items-center bg-canvas-light dark:bg-canvas-dark p-1 rounded-xl border border-hairline-light dark:border-hairline-dark overflow-x-auto">
+        <button id="tab-fixed" onclick="App.setModule('fixed')" class="mod-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition">
+          Particiones Fijas
+        </button>
+        <button id="tab-dynamic" onclick="App.setModule('dynamic')" class="mod-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition">
+          Particiones Dinámicas
+        </button>
+        <button id="tab-cpu" onclick="App.setModule('cpu')" class="mod-btn px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition">
+          Planificación CPU
+        </button>
+      </nav>
+
+      <!-- Acciones discretas -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button onclick="App.exportActiveCSV()" title="Exportar métricas CSV" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-hairline-light dark:border-hairline-dark hover:bg-canvas-light dark:hover:bg-subtle-dark transition">
+          CSV
+        </button>
+        <button onclick="App.toggleTheme()" title="Cambiar tema" class="w-8 h-8 rounded-lg flex items-center justify-center border border-hairline-light dark:border-hairline-dark hover:bg-canvas-light dark:hover:bg-subtle-dark transition text-xs">
+          <span id="theme-glyph">☾</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- CONTENEDOR PRINCIPAL: RAIL IZQUIERDO + ESCENARIO ENFOCADO             -->
+  <!-- ===================================================================== -->
+  <main class="max-w-[1440px] mx-auto px-4 sm:px-6 py-5">
+
+    <!-- =================================================================== -->
+    <!-- MÓDULO 1: PARTICIONES FIJAS                                         -->
+    <!-- =================================================================== -->
+    <section id="mod-fixed" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- RAIL DE CONTROL (SOLO PARÁMETROS ESENCIALES) -->
+      <aside class="lg:col-span-4 xl:col-span-3 bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4 space-y-4">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Escenario Fijo</span>
+          <div class="flex gap-1">
+            <button onclick="FixedUI.loadPreset('taller1')" class="px-2 py-1 rounded-md text-[11px] font-semibold bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:opacity-90 transition">Taller 1</button>
+            <button onclick="FixedUI.loadPreset('rr')" class="px-2 py-1 rounded-md text-[11px] font-medium border border-hairline-light dark:border-hairline-dark hover:bg-canvas-light dark:hover:bg-subtle-dark transition">RR</button>
+            <button onclick="FixedUI.loadPreset('stress15')" class="px-2 py-1 rounded-md text-[11px] font-medium border border-hairline-light dark:border-hairline-dark hover:bg-canvas-light dark:hover:bg-subtle-dark transition">15P</button>
+          </div>
+        </div>
+
+        <!-- Configuración compacta -->
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block text-[10px] font-semibold uppercase text-zinc-500 mb-1">S.O. (K)</label>
+            <input id="fx-os" type="number" min="0" value="10" onchange="FixedUI.run()" class="w-full rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-zinc-500" />
+          </div>
+          <div class="col-span-2">
+            <label class="block text-[10px] font-semibold uppercase text-zinc-500 mb-1">Particiones (K)</label>
+            <input id="fx-parts" type="text" value="4, 10, 16" onchange="FixedUI.run()" class="w-full rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:border-zinc-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] font-semibold uppercase text-zinc-500 mb-1">Ajuste Memoria</label>
+            <select id="fx-fit" onchange="FixedUI.run()" class="w-full rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-medium">
+              <option value="best">Mejor Ajuste</option>
+              <option value="first">Primer Ajuste</option>
+              <option value="worst">Peor Ajuste</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold uppercase text-zinc-500 mb-1">Planificación</label>
+            <select id="fx-sched" onchange="FixedUI.onSchedChange()" class="w-full rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-medium">
+              <option value="FCFS">FCFS</option>
+              <option value="SJF">SJF</option>
+              <option value="PRIO">Prioridad</option>
+              <option value="RR">Round Robin</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 items-end">
+          <div class="col-span-2" id="fx-queue-col">
+            <label class="block text-[10px] font-semibold uppercase text-zinc-500 mb-1">Colas</label>
+            <select id="fx-qmode" onchange="FixedUI.run()" class="w-full rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-medium">
+              <option value="per_partition">Cola por Partición</option>
+              <option value="single">Cola Única</option>
+            </select>
+          </div>
+          <div id="fx-q-wrap" class="hidden">
+            <label class="block text-[10px] font-semibold uppercase text-zinc-500 mb-1">Quantum (s)</label>
+            <input id="fx-quantum" type="number" step="0.1" min="0.1" value="0.3" onchange="FixedUI.run()" class="w-full rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-mono" />
+          </div>
+        </div>
+
+        <!-- Lista de Trabajos compacta -->
+        <div class="pt-3 border-t border-hairline-light dark:border-hairline-dark space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Trabajos (<span id="fx-job-count">6</span>)</span>
+            <label class="cursor-pointer text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition">
+              Importar .txt
+              <input type="file" accept=".txt,.csv" class="hidden" onchange="FixedUI.importFile(event)" />
+            </label>
+          </div>
+
+          <div class="max-h-56 overflow-y-auto divide-y divide-hairline-light dark:divide-hairline-dark border border-hairline-light dark:border-hairline-dark rounded-xl bg-subtle-light/50 dark:bg-subtle-dark/40">
+            <div id="fx-jobs-list"></div>
+          </div>
+
+          <!-- Fila rápida para añadir -->
+          <div class="grid grid-cols-12 gap-1.5 pt-1">
+            <input id="fx-add-sz" type="number" min="1" value="6" title="Memoria (K)" placeholder="K" class="col-span-3 rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-mono" />
+            <input id="fx-add-dur" type="number" step="0.1" min="0.1" value="0.3" title="Estancia (s)" placeholder="s" class="col-span-3 rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-mono" />
+            <input id="fx-add-arr" type="number" step="0.1" min="0" value="0.0" title="Llegada (s)" placeholder="TL" class="col-span-3 rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-mono" />
+            <button onclick="FixedUI.addJob()" title="Agregar trabajo" class="col-span-3 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 transition">+ Add</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ESCENARIO PRINCIPAL FIJO -->
+      <div class="lg:col-span-8 xl:col-span-9 space-y-4">
+        <!-- Strip de Indicadores del Instante t (Cuantitativo + Porcentual) -->
+        <div id="fx-kpi-strip" class="grid grid-cols-2 sm:grid-cols-5 gap-3"></div>
+
+        <!-- Barra de Control Temporal + Sub-vistas -->
+        <div class="bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-3.5 flex flex-col md:flex-row md:items-center gap-3">
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="FixedUI.step(-1)" class="w-8 h-8 rounded-lg border border-hairline-light dark:border-hairline-dark hover:bg-canvas-light dark:hover:bg-subtle-dark text-xs font-mono">‹</button>
+            <button id="fx-play-btn" onclick="FixedUI.togglePlay()" class="px-3 h-8 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold transition">▶ Play</button>
+            <button onclick="FixedUI.step(1)" class="w-8 h-8 rounded-lg border border-hairline-light dark:border-hairline-dark hover:bg-canvas-light dark:hover:bg-subtle-dark text-xs font-mono">›</button>
+          </div>
+
+          <div class="flex-1 flex items-center gap-3">
+            <span class="font-mono text-xs font-bold tabular-nums w-14">t=<span id="fx-t-now">0.0</span>s</span>
+            <input id="fx-slider" type="range" min="0" max="13" value="0" oninput="FixedUI.seek(Number(this.value))" class="studio-range flex-1" />
+            <span class="font-mono text-[11px] text-zinc-500 tabular-nums"><span id="fx-t-max">1.3</span>s</span>
+          </div>
+
+          <div class="inline-flex rounded-lg bg-canvas-light dark:bg-canvas-dark p-0.5 border border-hairline-light dark:border-hairline-dark shrink-0 text-xs">
+            <button onclick="FixedUI.setSubView('live')" id="fx-sv-live" class="px-2.5 py-1 rounded-md font-semibold transition">Live</button>
+            <button onclick="FixedUI.setSubView('table')" id="fx-sv-table" class="px-2.5 py-1 rounded-md font-semibold transition">Tablas</button>
+            <button onclick="FixedUI.setSubView('compare')" id="fx-sv-compare" class="px-2.5 py-1 rounded-md font-semibold transition">Comparar</button>
+          </div>
+        </div>
+
+        <!-- SUB-VISTA 1: LIVE (Mapa Físico + Evolución Gráfica) -->
+        <div id="fx-view-live" class="space-y-4">
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            <!-- Mapa Físico de RAM -->
+            <div class="xl:col-span-5 bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-500">Mapa Físico de Memoria</h3>
+                <span id="fx-ram-label" class="font-mono text-[11px] text-zinc-500">40K Total</span>
+              </div>
+              <div id="fx-ram-map" class="rounded-xl border border-zinc-300 dark:border-zinc-700 overflow-hidden divide-y divide-zinc-300 dark:divide-zinc-700"></div>
+              <div id="fx-queues-inline" class="pt-1 text-xs space-y-1"></div>
+            </div>
+
+            <!-- Gráfica de Evolución Temporal + Ocupación por Partición -->
+            <div class="xl:col-span-7 bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4 space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-500">Evolución en el Tiempo</h3>
+                  <p class="text-[11px] text-zinc-500">Clic en cualquier columna para ir a ese instante</p>
+                </div>
+                <div class="inline-flex rounded-lg bg-canvas-light dark:bg-canvas-dark p-0.5 border border-hairline-light dark:border-hairline-dark text-[11px]">
+                  <button id="fx-u-pct" onclick="FixedUI.setUnit('pct')" class="px-2 py-0.5 rounded font-semibold">%</button>
+                  <button id="fx-u-kb" onclick="FixedUI.setUnit('kb')" class="px-2 py-0.5 rounded font-semibold">K</button>
+                </div>
+              </div>
+
+              <div id="fx-chart" class="w-full overflow-x-auto"></div>
+
+              <!-- Leyenda minimal -->
+              <div class="flex flex-wrap items-center gap-4 text-[11px] text-zinc-500">
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-blue-600"></span> Ocupado</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span> Frag. Interna</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500/45"></span> Libre</span>
+                <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-amber-500"></span> Frag. Externa</span>
+              </div>
+
+              <div class="pt-3 border-t border-hairline-light dark:border-hairline-dark space-y-2">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Línea de Tiempo por Partición</span>
+                <div id="fx-gantt" class="space-y-1.5"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-VISTA 2: TABLAS E INSTANTÁNEAS -->
+        <div id="fx-view-table" class="hidden space-y-4">
+          <div class="bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-500">Secuencia de Estados de Memoria</h3>
+              <span class="text-[11px] text-zinc-500">Clic en una tarjeta para inspeccionar</span>
+            </div>
+            <div id="fx-strip" class="flex gap-2.5 overflow-x-auto pb-1"></div>
+          </div>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            <div class="xl:col-span-7 bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-500">Indicadores por Instante (K y %)</h3>
+                <div class="inline-flex rounded-lg bg-canvas-light dark:bg-canvas-dark p-0.5 border border-hairline-light dark:border-hairline-dark text-[11px]">
+                  <button id="fx-tm-ev" onclick="FixedUI.setTableMode('events')" class="px-2 py-0.5 rounded font-semibold">Cambios</button>
+                  <button id="fx-tm-tk" onclick="FixedUI.setTableMode('ticks')" class="px-2 py-0.5 rounded font-semibold">0.1s</button>
+                </div>
+              </div>
+              <div class="overflow-x-auto max-h-80">
+                <table class="w-full text-left text-xs font-mono">
+                  <thead class="sticky top-0 bg-surface-light dark:bg-surface-dark border-b border-hairline-light dark:border-hairline-dark text-[10px] font-sans uppercase text-zinc-500">
+                    <tr>
+                      <th class="py-2 px-2">t (s)</th>
+                      <th class="py-2 px-2">Ocupado</th>
+                      <th class="py-2 px-2">Libre</th>
+                      <th class="py-2 px-2 text-rose-500">Frag. Int</th>
+                      <th class="py-2 px-2 text-amber-500">Frag. Ext</th>
+                    </tr>
+                  </thead>
+                  <tbody id="fx-time-tbody" class="divide-y divide-hairline-light dark:divide-hairline-dark"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="xl:col-span-5 bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4 space-y-3">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-500">Retorno y Espera por Trabajo</h3>
+              <div class="overflow-x-auto max-h-80">
+                <table class="w-full text-left text-xs font-mono">
+                  <thead class="sticky top-0 bg-surface-light dark:bg-surface-dark border-b border-hairline-light dark:border-hairline-dark text-[10px] font-sans uppercase text-zinc-500">
+                    <tr>
+                      <th class="py-2 px-2">ID</th>
+                      <th class="py-2 px-2">Part.</th>
+                      <th class="py-2 px-2">Intervalo</th>
+                      <th class="py-2 px-2">Retorno</th>
+                      <th class="py-2 px-2 text-rose-500">FI</th>
+                    </tr>
+                  </thead>
+                  <tbody id="fx-ret-tbody" class="divide-y divide-hairline-light dark:divide-hairline-dark"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-VISTA 3: COMPARATIVA DE POLÍTICAS -->
+        <div id="fx-view-compare" class="hidden bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4 space-y-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-500">Comparativa: Mejor vs Primer vs Peor Ajuste</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs sm:text-sm font-mono">
+              <thead class="border-b border-hairline-light dark:border-hairline-dark text-[10px] font-sans uppercase text-zinc-500">
+                <tr>
+                  <th class="py-2.5 px-3">Algoritmo</th>
+                  <th class="py-2.5 px-3">Retorno Medio</th>
+                  <th class="py-2.5 px-3">Espera Media</th>
+                  <th class="py-2.5 px-3">Ocupación Media</th>
+                  <th class="py-2.5 px-3">Frag. Interna</th>
+                  <th class="py-2.5 px-3">Frag. Externa</th>
+                </tr>
+              </thead>
+              <tbody id="fx-cmp-tbody" class="divide-y divide-hairline-light dark:divide-hairline-dark"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- MÓDULO 2: PARTICIONES DINÁMICAS (TEMPORAL + TALLER 2 170K)          -->
+    <!-- =================================================================== -->
+    <section id="mod-dynamic" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- RAIL DINÁMICO -->
+      <aside class="lg:col-span-4 xl:col-span-3 bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4 space-y-4">
+        <!-- Selector Temporal vs Taller 2 -->
+        <div class="grid grid-cols-2 bg-canvas-light dark:bg-canvas-dark p-1 rounded-xl border border-hairline-light dark:border-hairline-dark text-xs">
+          <button id="dyn-mode-temp" onclick="DynUI.setMode('temporal')" class="py-1.5 rounded-lg font-semibold transition">Temporal</button>
+          <button id="dyn-mode-t2" onclick="DynUI.setMode('taller2')" class="py-1.5 rounded-lg font-semibold transition">Taller 2 (170K)</button>
+        </div>
+
+        <!-- Controles Modo Temporal -->
+        <div id="dyn-ctrl-temp" class="space-y-3.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Presets</span>
+            <div class="flex gap-1">
+              <button onclick="DynUI.loadPreset('classic')" class="px-2 py-1 rounded-md text-[11px] font-semibold bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900">Clásico</button>
+              <button onclick="DynUI.loadPreset('frag')" class="px-2 py-1 rounded-md text-[11px] font-medium border border-hairline-light dark:border-hairline-dark">Frag. Ext.</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] font-semibold uppercase text-zinc-500 mb-1">RAM Total (K)</label>
+              <input id="dt-total" type="number" min="32" value="64" onchange="DynUI.runTemporal()" class="w-full rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2.5 py-1.5 text-xs font-mono" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold uppercase text-zinc-500 mb-1">S.O. (K)</label>
+              <input id="dt-os" type="number" min="0" value="8" onchange="DynUI.runTemporal()" class="w-full rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2.5 py-1.5 text-xs font-mono" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] font-semibold uppercase text-zinc-500 mb-1">Ajuste</label>
+              <select id="dt-fit" onchange="DynUI.runTemporal()" class="w-full rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-medium">
+                <option value="first">Primer Ajuste</option>
+                <option value="best">Mejor Ajuste</option>
+                <option value="worst">Peor Ajuste</option>
+                <option value="next">Siguiente Ajuste</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-semibold uppercase text-zinc-500 mb-1">Planificador</label>
+              <select id="dt-sched" onchange="DynUI.onTempSchedChange()" class="w-full rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-medium">
+                <option value="FCFS">FCFS</option>
+                <option value="SJF">SJF</option>
+                <option value="PRIO">Prioridad</option>
+                <option value="RR">Round Robin</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <label class="inline-flex items-center gap-2 cursor-pointer select-none text-zinc-600 dark:text-zinc-300">
+              <input id="dt-compact" type="checkbox" onchange="DynUI.runTemporal()" class="rounded accent-zinc-900 dark:accent-zinc-100" />
+              Auto-compactar
+            </label>
+            <div id="dt-q-wrap" class="hidden flex items-center gap-1">
+              <span class="text-[10px] text-zinc-500">Q:</span>
+              <input id="dt-q" type="number" step="0.1" min="0.1" value="0.4" onchange="DynUI.runTemporal()" class="w-12 rounded bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-1.5 py-0.5 text-xs font-mono" />
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-hairline-light dark:border-hairline-dark space-y-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Procesos</span>
+            <div class="max-h-52 overflow-y-auto divide-y divide-hairline-light dark:divide-hairline-dark border border-hairline-light dark:border-hairline-dark rounded-xl bg-subtle-light/50 dark:bg-subtle-dark/40">
+              <div id="dt-jobs-list"></div>
+            </div>
+            <div class="grid grid-cols-12 gap-1.5">
+              <input id="dt-add-sz" type="number" min="1" value="14" placeholder="K" class="col-span-3 rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-mono" />
+              <input id="dt-add-dur" type="number" step="0.1" min="0.1" value="0.4" placeholder="s" class="col-span-3 rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-mono" />
+              <input id="dt-add-arr" type="number" step="0.1" min="0" value="0.2" placeholder="TL" class="col-span-3 rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-mono" />
+              <button onclick="DynUI.addTempJob()" class="col-span-3 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold">+ Add</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Controles Modo Taller 2 (170K) -->
+        <div id="dyn-ctrl-t2" class="hidden space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Taller 2 · 170K</span>
+            <button onclick="DynUI.resetT2()" class="px-2 py-1 rounded-md text-[11px] font-semibold border border-hairline-light dark:border-hairline-dark hover:bg-canvas-light dark:hover:bg-subtle-dark">↺ Reset</button>
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-semibold uppercase text-zinc-500 mb-1">Algoritmo de Ubicación</label>
+            <select id="t2-algo" onchange="DynUI.renderT2()" class="w-full rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2.5 py-2 text-xs font-medium">
+              <option value="first">Primer Ajuste (First Fit)</option>
+              <option value="best">Mejor Ajuste (Best Fit)</option>
+              <option value="worst">Peor Ajuste (Worst Fit)</option>
+              <option value="next">Siguiente Ajuste (Next Fit)</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="DynUI.runT2Sequence()" class="py-2 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold hover:opacity-90 transition">⚡ Ubicar P1+P2</button>
+            <button onclick="DynUI.compactT2()" class="py-2 rounded-lg border border-hairline-light dark:border-hairline-dark text-xs font-semibold hover:bg-canvas-light dark:hover:bg-subtle-dark transition">Compactar</button>
+          </div>
+
+          <div class="space-y-1.5 pt-2 border-t border-hairline-light dark:border-hairline-dark">
+            <div class="flex justify-between text-[11px] text-zinc-500">
+              <span class="font-semibold uppercase">Cola Taller 2</span>
+              <span id="t2-ptr" class="font-mono">Ptr: 0K</span>
+            </div>
+            <div id="t2-pending" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <div class="space-y-1.5 pt-2 border-t border-hairline-light dark:border-hairline-dark">
+            <span class="text-[11px] font-semibold uppercase text-zinc-500">Nuevo Programa</span>
+            <div class="grid grid-cols-12 gap-1.5">
+              <input id="t2-in-name" type="text" value="P3" class="col-span-4 rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-mono" />
+              <input id="t2-in-size" type="number" min="1" value="8" class="col-span-4 rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-mono" />
+              <button onclick="DynUI.allocCustomT2()" class="col-span-4 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold">Ubicar</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ESCENARIO DINÁMICO -->
+      <div class="lg:col-span-8 xl:col-span-9 space-y-4">
+        <!-- ESCENARIO A: TEMPORAL -->
+        <div id="dyn-stage-temp" class="space-y-4">
+          <div id="dt-kpi-strip" class="grid grid-cols-2 sm:grid-cols-5 gap-3"></div>
+
+          <div class="bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-3.5 flex flex-col md:flex-row md:items-center gap-3">
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="DynUI.stepTemp(-1)" class="w-8 h-8 rounded-lg border border-hairline-light dark:border-hairline-dark text-xs font-mono">‹</button>
+              <button id="dt-play-btn" onclick="DynUI.togglePlayTemp()" class="px-3 h-8 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold">▶ Play</button>
+              <button onclick="DynUI.stepTemp(1)" class="w-8 h-8 rounded-lg border border-hairline-light dark:border-hairline-dark text-xs font-mono">›</button>
+            </div>
+            <div class="flex-1 flex items-center gap-3">
+              <span class="font-mono text-xs font-bold tabular-nums w-14">t=<span id="dt-t-now">0.0</span>s</span>
+              <input id="dt-slider" type="range" min="0" max="10" value="0" oninput="DynUI.seekTemp(Number(this.value))" class="studio-range flex-1" />
+              <span class="font-mono text-[11px] text-zinc-500 tabular-nums"><span id="dt-t-max">0.0</span>s</span>
+            </div>
+            <div class="inline-flex rounded-lg bg-canvas-light dark:bg-canvas-dark p-0.5 border border-hairline-light dark:border-hairline-dark text-xs shrink-0">
+              <button id="dt-sv-live" onclick="DynUI.setTempSubView('live')" class="px-2.5 py-1 rounded-md font-semibold">Live</button>
+              <button id="dt-sv-table" onclick="DynUI.setTempSubView('table')" class="px-2.5 py-1 rounded-md font-semibold">Tabla</button>
+              <button id="dt-sv-compare" onclick="DynUI.setTempSubView('compare')" class="px-2.5 py-1 rounded-md font-semibold">Comparar</button>
+            </div>
+          </div>
+
+          <div id="dt-view-live" class="space-y-4">
+            <!-- Barra Física Horizontal -->
+            <div class="bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-zinc-500">Mapa Físico Dinámico</span>
+                <span id="dt-note" class="text-xs font-mono text-zinc-500"></span>
+              </div>
+              <div id="dt-bar" class="w-full h-20 rounded-xl border border-zinc-300 dark:border-zinc-700 overflow-hidden flex bg-subtle-light dark:bg-subtle-dark"></div>
+              <div id="dt-ticks" class="relative h-4 text-[10px] font-mono text-zinc-500"></div>
+              <div class="flex items-center gap-2 text-xs pt-1 border-t border-hairline-light dark:border-hairline-dark">
+                <span class="text-[11px] font-semibold uppercase text-zinc-500">Espera:</span>
+                <div id="dt-wait" class="flex flex-wrap gap-1.5 font-mono"></div>
+              </div>
+            </div>
+
+            <!-- Gráfica Temporal Dinámica -->
+            <div class="bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-500">Evolución de Ocupación y Fragmentación Externa</h3>
+                <div class="inline-flex rounded-lg bg-canvas-light dark:bg-canvas-dark p-0.5 border border-hairline-light dark:border-hairline-dark text-[11px]">
+                  <button id="dt-u-pct" onclick="DynUI.setUnit('pct')" class="px-2 py-0.5 rounded font-semibold">%</button>
+                  <button id="dt-u-kb" onclick="DynUI.setUnit('kb')" class="px-2 py-0.5 rounded font-semibold">K</button>
+                </div>
+              </div>
+              <div id="dt-chart" class="w-full overflow-x-auto"></div>
+            </div>
+          </div>
+
+          <div id="dt-view-table" class="hidden bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-3">Indicadores por Transición (Cuantitativo y Porcentual)</h3>
+            <div class="overflow-x-auto max-h-96">
+              <table class="w-full text-left text-xs font-mono">
+                <thead class="sticky top-0 bg-surface-light dark:bg-surface-dark border-b border-hairline-light dark:border-hairline-dark text-[10px] font-sans uppercase text-zinc-500">
+                  <tr>
+                    <th class="py-2 px-2">t (s)</th>
+                    <th class="py-2 px-2">Ocupado</th>
+                    <th class="py-2 px-2">Libre</th>
+                    <th class="py-2 px-2">FI</th>
+                    <th class="py-2 px-2 text-amber-500">Frag. Ext</th>
+                    <th class="py-2 px-2">Huecos</th>
+                  </tr>
+                </thead>
+                <tbody id="dt-time-tbody" class="divide-y divide-hairline-light dark:divide-hairline-dark"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="dt-view-compare" class="hidden bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-3">Comparativa de 4 Políticas Dinámicas</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs sm:text-sm font-mono">
+                <thead class="border-b border-hairline-light dark:border-hairline-dark text-[10px] font-sans uppercase text-zinc-500">
+                  <tr>
+                    <th class="py-2.5 px-3">Política</th>
+                    <th class="py-2.5 px-3">Retorno Medio</th>
+                    <th class="py-2.5 px-3">Ocupación</th>
+                    <th class="py-2.5 px-3">Frag. Externa</th>
+                    <th class="py-2.5 px-3">Compactaciones</th>
+                  </tr>
+                </thead>
+                <tbody id="dt-cmp-tbody" class="divide-y divide-hairline-light dark:divide-hairline-dark"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ESCENARIO B: TALLER 2 INTERACTIVO (170K) -->
+        <div id="dyn-stage-t2" class="hidden space-y-4">
+          <div id="t2-kpi-strip" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+
+          <div class="bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-500">Mapa Físico 170K (clic en bloque ocupado para liberar)</h3>
+              <div class="inline-flex rounded-lg bg-canvas-light dark:bg-canvas-dark p-0.5 border border-hairline-light dark:border-hairline-dark text-xs">
+                <button id="t2-sv-map" onclick="DynUI.setT2SubView('map')" class="px-2.5 py-1 rounded-md font-semibold">Interactivo</button>
+                <button id="t2-sv-cmp" onclick="DynUI.setT2SubView('cmp')" class="px-2.5 py-1 rounded-md font-semibold">Comparar 4</button>
+              </div>
+            </div>
+
+            <div id="t2-view-map" class="space-y-4">
+              <div>
+                <div id="t2-bar" class="w-full h-24 rounded-xl border border-zinc-300 dark:border-zinc-700 overflow-hidden flex bg-subtle-light dark:bg-subtle-dark"></div>
+                <div id="t2-ticks" class="relative h-5 mt-1 text-[10px] font-mono text-zinc-500"></div>
+              </div>
+              <div id="t2-log" class="text-xs font-mono text-zinc-600 dark:text-zinc-400 bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark rounded-xl p-3 max-h-24 overflow-y-auto space-y-1"></div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs font-mono">
+                  <thead class="border-b border-hairline-light dark:border-hairline-dark text-[10px] font-sans uppercase text-zinc-500">
+                    <tr>
+                      <th class="py-2 px-2">Bloque</th>
+                      <th class="py-2 px-2">Base–Límite</th>
+                      <th class="py-2 px-2">Tamaño (K / %)</th>
+                      <th class="py-2 px-2">Estado</th>
+                      <th class="py-2 px-2 text-right">Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody id="t2-tbody" class="divide-y divide-hairline-light dark:divide-hairline-dark"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="t2-view-cmp" class="hidden grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- MÓDULO 3: PLANIFICACIÓN DE CPU (PARIDAD simulador_so_jordan)        -->
+    <!-- =================================================================== -->
+    <section id="mod-cpu" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <aside class="lg:col-span-4 xl:col-span-3 bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4 space-y-4">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Cargas CPU</span>
+          <div class="flex gap-1">
+            <button onclick="CpuUI.loadPreset('classic')" class="px-2 py-1 rounded-md text-[11px] font-semibold bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900">5P</button>
+            <button onclick="CpuUI.loadPreset('p15')" class="px-2 py-1 rounded-md text-[11px] font-medium border border-hairline-light dark:border-hairline-dark">15P</button>
+            <button onclick="CpuUI.loadPreset('p25')" class="px-2 py-1 rounded-md text-[11px] font-medium border border-hairline-light dark:border-hairline-dark">25P</button>
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          <div>
+            <label class="block text-[10px] font-semibold uppercase text-zinc-500 mb-1">Política de Planificación</label>
+            <select id="cpu-algo" onchange="CpuUI.onConfigChange()" class="w-full rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2.5 py-1.5 text-xs font-medium">
+              <option value="FCFS">FCFS (Orden de llegada)</option>
+              <option value="SJF">SJF (No Apropiativo)</option>
+              <option value="SRTF">SRTF (Apropiativo)</option>
+              <option value="RR">Round Robin</option>
+              <option value="PRIO_NP">Prioridad (No Apropiativo)</option>
+              <option value="PRIO_P">Prioridad (Apropiativo)</option>
+              <option value="HRRN">HRRN</option>
+            </select>
+          </div>
+          <div id="cpu-q-wrap" class="hidden">
+            <label class="block text-[10px] font-semibold uppercase text-zinc-500 mb-1">Quantum</label>
+            <input id="cpu-q" type="number" min="1" value="2" onchange="CpuUI.run()" class="w-full rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2.5 py-1.5 text-xs font-mono" />
+          </div>
+          <div id="cpu-prio-wrap" class="hidden">
+            <label class="block text-[10px] font-semibold uppercase text-zinc-500 mb-1">Criterio Prioridad</label>
+            <select id="cpu-prio-dir" onchange="CpuUI.run()" class="w-full rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs">
+              <option value="low">Menor número = Mayor prioridad</option>
+              <option value="high">Mayor número = Mayor prioridad</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-hairline-light dark:border-hairline-dark space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Procesos (<span id="cpu-count">5</span>)</span>
+            <label class="cursor-pointer text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
+              Cargar .txt
+              <input type="file" accept=".txt,.csv" class="hidden" onchange="CpuUI.importFile(event)" />
+            </label>
+          </div>
+          <div class="max-h-56 overflow-y-auto divide-y divide-hairline-light dark:divide-hairline-dark border border-hairline-light dark:border-hairline-dark rounded-xl bg-subtle-light/50 dark:bg-subtle-dark/40">
+            <div id="cpu-list"></div>
+          </div>
+          <div class="grid grid-cols-12 gap-1.5">
+            <input id="cpu-in-arr" type="number" min="0" value="0" title="Llegada" placeholder="TL" class="col-span-3 rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-mono" />
+            <input id="cpu-in-burst" type="number" min="1" value="4" title="Ráfaga" placeholder="TRf" class="col-span-3 rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-mono" />
+            <input id="cpu-in-prio" type="number" min="1" value="2" title="Prioridad" placeholder="P" class="col-span-3 rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark px-2 py-1.5 text-xs font-mono" />
+            <button onclick="CpuUI.addProcess()" class="col-span-3 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold">+ Add</button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="lg:col-span-8 xl:col-span-9 space-y-4">
+        <div id="cpu-kpi-strip" class="grid grid-cols-2 sm:grid-cols-5 gap-3"></div>
+
+        <div class="bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-3.5 flex flex-col md:flex-row md:items-center gap-3">
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="CpuUI.step(-1)" class="w-8 h-8 rounded-lg border border-hairline-light dark:border-hairline-dark text-xs font-mono">‹</button>
+            <button id="cpu-play-btn" onclick="CpuUI.togglePlay()" class="px-3 h-8 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold">▶ Play</button>
+            <button onclick="CpuUI.step(1)" class="w-8 h-8 rounded-lg border border-hairline-light dark:border-hairline-dark text-xs font-mono">›</button>
+          </div>
+          <div class="flex-1 flex items-center gap-3">
+            <span class="font-mono text-xs font-bold tabular-nums w-12">t=<span id="cpu-t-now">0</span></span>
+            <input id="cpu-slider" type="range" min="0" max="10" value="10" oninput="CpuUI.seek(Number(this.value))" class="studio-range flex-1" />
+            <span class="font-mono text-[11px] text-zinc-500 tabular-nums"><span id="cpu-t-max">0</span></span>
+          </div>
+          <div class="inline-flex rounded-lg bg-canvas-light dark:bg-canvas-dark p-0.5 border border-hairline-light dark:border-hairline-dark text-xs shrink-0">
+            <button id="cpu-sv-gantt" onclick="CpuUI.setSubView('gantt')" class="px-2.5 py-1 rounded-md font-semibold">Gantt</button>
+            <button id="cpu-sv-table" onclick="CpuUI.setSubView('table')" class="px-2.5 py-1 rounded-md font-semibold">Resultados</button>
+            <button id="cpu-sv-cmp" onclick="CpuUI.setSubView('cmp')" class="px-2.5 py-1 rounded-md font-semibold">Comparar</button>
+          </div>
+        </div>
+
+        <div id="cpu-view-gantt" class="bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 text-xs bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark rounded-xl px-3.5 py-2.5">
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] uppercase font-bold text-zinc-500">En CPU:</span>
+              <span id="cpu-active" class="font-mono font-bold px-2 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800">—</span>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-[11px] uppercase font-bold text-zinc-500">Cola Listos:</span>
+              <div id="cpu-ready" class="flex flex-wrap gap-1 font-mono"></div>
+            </div>
+          </div>
+          <div class="overflow-x-auto pb-2"><div id="cpu-gantt-box" class="min-w-[560px]"></div></div>
+        </div>
+
+        <div id="cpu-view-table" class="hidden bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4">
+          <div class="overflow-x-auto max-h-96">
+            <table class="w-full text-left text-xs font-mono">
+              <thead class="sticky top-0 bg-surface-light dark:bg-surface-dark border-b border-hairline-light dark:border-hairline-dark text-[10px] font-sans uppercase text-zinc-500">
+                <tr>
+                  <th class="py-2 px-2">Proc</th><th class="py-2 px-2">TL</th><th class="py-2 px-2">TRf</th>
+                  <th class="py-2 px-2">Inicio</th><th class="py-2 px-2">Fin</th>
+                  <th class="py-2 px-2">Retorno (TR)</th><th class="py-2 px-2">Espera (TE)</th><th class="py-2 px-2">Resp</th>
+                </tr>
+              </thead>
+              <tbody id="cpu-res-tbody" class="divide-y divide-hairline-light dark:divide-hairline-dark"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="cpu-view-cmp" class="hidden bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl p-4">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs sm:text-sm font-mono">
+              <thead class="border-b border-hairline-light dark:border-hairline-dark text-[10px] font-sans uppercase text-zinc-500">
+                <tr>
+                  <th class="py-2.5 px-3">Política</th>
+                  <th class="py-2.5 px-3">TR Medio</th>
+                  <th class="py-2.5 px-3">TE Medio</th>
+                  <th class="py-2.5 px-3">Uso CPU</th>
+                  <th class="py-2.5 px-3">Cambios Contexto</th>
+                </tr>
+              </thead>
+              <tbody id="cpu-cmp-tbody" class="divide-y divide-hairline-light dark:divide-hairline-dark"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================================================================= -->
+  <!-- ARQUITECTURA MODULAR DESACOPLADA (LISTA PARA SEPARAR EN CARPETAS)       -->
+  <!-- ======================================================================= -->
+  <script>
+    /* =========================================================================
+       @module: src/core/utils.js
+       ========================================================================= */
+    const Utils = (() => {
+      // Paleta sobria y distinguible de alto contraste (sin neones genéricos)
+      const COLORS = [
+        '#2563eb', '#0d9488', '#d97706', '#7c3aed', '#0284c7',
+        '#db2777', '#059669', '#ea580c', '#4f46e5', '#475569'
+      ];
+      const color = (i) => COLORS[Math.abs(i) % COLORS.length];
+      const fDeci = (d) => (d / 10).toFixed(1);
+      const pct = (v, t) => (t > 0 ? ((v / t) * 100).toFixed(1) : '0.0');
+
+      function toast(msg) {
+        const box = document.getElementById('toast-box');
+        const el = document.createElement('div');
+        el.className = 'pointer-events-auto px-3.5 py-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-medium shadow-lg transition-all duration-200';
+        el.textContent = msg;
+        box.appendChild(el);
+        setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 200); }, 2400);
+      }
+
+      function download(name, text, mime = 'text/csv;charset=utf-8') {
+        const blob = new Blob([text], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      function parseRows(text) {
+        return text.split(/\r?\n/)
+          .map(l => l.trim())
+          .filter(l => l && !l.startsWith('#') && !/^(id|proc|trab)/i.test(l))
+          .map(l => l.split(/[,;\t\s]+/).filter(Boolean));
+      }
+
+      function kpiCard(label, main, sub, accentClass = '') {
+        return `
+          <div class="bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark rounded-2xl px-3.5 py-3">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">${label}</div>
+            <div class="mt-1 flex items-baseline justify-between gap-2">
+              <span class="font-mono text-base sm:text-lg font-bold tracking-tight ${accentClass}">${main}</span>
+              <span class="font-mono text-[11px] text-zinc-500">${sub}</span>
+            </div>
+          </div>`;
+      }
+
+      function setActiveSeg(ids, activeId) {
+        ids.forEach(id => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          if (id === activeId) {
+            el.classList.add('bg-surface-light', 'dark:bg-surface-dark', 'shadow-sm', 'text-zinc-900', 'dark:text-zinc-100');
+            el.classList.remove('text-zinc-500');
+          } else {
+            el.classList.remove('bg-surface-light', 'dark:bg-surface-dark', 'shadow-sm', 'text-zinc-900', 'dark:text-zinc-100');
+            el.classList.add('text-zinc-500');
+          }
+        });
+      }
+
+      return { color, fDeci, pct, toast, download, parseRows, kpiCard, setActiveSeg };
+    })();
+
+    /* =========================================================================
+       @module: src/core/presets.js
+       ========================================================================= */
+    const Presets = {
+      taller1: () => ({
+        osSize: 10, partitions: [4, 10, 16], fit: 'best', sched: 'FCFS', queueMode: 'per_partition', quantumDeci: 3,
+        jobs: [
+          { id: 1, size: 4, durDeci: 3, arrDeci: 0, priority: 1 },
+          { id: 2, size: 2, durDeci: 1, arrDeci: 0, priority: 2 },
+          { id: 3, size: 7, durDeci: 5, arrDeci: 0, priority: 2 },
+          { id: 4, size: 15, durDeci: 4, arrDeci: 0, priority: 1 },
+          { id: 5, size: 8, durDeci: 8, arrDeci: 0, priority: 3 },
+          { id: 6, size: 12, durDeci: 2, arrDeci: 0, priority: 2 },
+        ],
+      }),
+      fixedRR: () => ({
+        osSize: 10, partitions: [6, 12, 18], fit: 'best', sched: 'RR', queueMode: 'single', quantumDeci: 3,
+        jobs: [
+          { id: 1, size: 5, durDeci: 7, arrDeci: 0, priority: 2 },
+          { id: 2, size: 11, durDeci: 6, arrDeci: 0, priority: 1 },
+          { id: 3, size: 15, durDeci: 8, arrDeci: 1, priority: 3 },
+          { id: 4, size: 4, durDeci: 5, arrDeci: 1, priority: 1 },
+          { id: 5, size: 9, durDeci: 4, arrDeci: 2, priority: 2 },
+          { id: 6, size: 14, durDeci: 5, arrDeci: 3, priority: 1 },
+        ],
+      }),
+      fixed15: () => ({
+        osSize: 10, partitions: [4, 10, 16], fit: 'best', sched: 'SJF', queueMode: 'single', quantumDeci: 3,
+        jobs: [3,6,9,14,4,12,8,15,5,10,7,16,2,11,13].map((sz, i) => ({
+          id: i + 1, size: sz, durDeci: ((i * 3) % 6) + 2, arrDeci: Math.floor(i / 3) * 2, priority: (i % 4) + 1
+        })),
+      }),
+      dynClassic: () => ({
+        totalMem: 64, osSize: 8, fit: 'first', sched: 'FCFS', autoCompact: false, quantumDeci: 4,
+        jobs: [
+          { id: 1, size: 18, durDeci: 5, arrDeci: 0, priority: 2 },
+          { id: 2, size: 14, durDeci: 3, arrDeci: 0, priority: 1 },
+          { id: 3, size: 16, durDeci: 6, arrDeci: 1, priority: 3 },
+          { id: 4, size: 12, durDeci: 4, arrDeci: 2, priority: 1 },
+          { id: 5, size: 22, durDeci: 5, arrDeci: 3, priority: 2 },
+          { id: 6, size: 10, durDeci: 3, arrDeci: 4, priority: 1 },
+        ],
+      }),
+      dynFrag: () => ({
+        totalMem: 80, osSize: 10, fit: 'first', sched: 'FCFS', autoCompact: false, quantumDeci: 4,
+        jobs: [
+          { id: 1, size: 18, durDeci: 6, arrDeci: 0, priority: 2 },
+          { id: 2, size: 14, durDeci: 2, arrDeci: 0, priority: 1 },
+          { id: 3, size: 16, durDeci: 7, arrDeci: 0, priority: 2 },
+          { id: 4, size: 12, durDeci: 2, arrDeci: 0, priority: 3 },
+          { id: 5, size: 10, durDeci: 8, arrDeci: 0, priority: 1 },
+          { id: 6, size: 24, durDeci: 4, arrDeci: 2, priority: 1 },
+          { id: 7, size: 15, durDeci: 3, arrDeci: 3, priority: 2 },
+        ],
+      }),
+      taller2Init: () => [
+        { name: 'Part. 0', base: 0, size: 40, colorIdx: 4 },
+        { name: 'Part. 1', base: 56, size: 30, colorIdx: 1 },
+        { name: 'Part. 2', base: 100, size: 12, colorIdx: 3 },
+        { name: 'Part. 3', base: 117, size: 30, colorIdx: 0 },
+      ],
+      cpu5: () => [
+        { id: 'P1', arrival: 0, burst: 6, priority: 2 },
+        { id: 'P2', arrival: 1, burst: 4, priority: 1 },
+        { id: 'P3', arrival: 2, burst: 8, priority: 3 },
+        { id: 'P4', arrival: 3, burst: 3, priority: 2 },
+        { id: 'P5', arrival: 5, burst: 2, priority: 1 },
+      ],
+      cpuN: (n) => Array.from({ length: n }, (_, i) => ({
+        id: `P${i + 1}`, arrival: Math.floor(i * 1.1), burst: ((i * 5) % 7) + 2, priority: ((i * 3) % 5) + 1
+      })),
+    };
+
+    /* =========================================================================
+       @module: src/engines/fixedMemory.js
+       ========================================================================= */
+    const FixedEngine = (() => {
+      function pickPart(parts, size, fit, onlyFree) {
+        const c = parts.map((p, idx) => ({ p, idx })).filter(({ p }) => p.size >= size && (!onlyFree || !p.active));
+        if (!c.length) return -1;
+        if (fit === 'first') return c[0].idx;
+        if (fit === 'best') { c.sort((a, b) => a.p.size - b.p.size || a.idx - b.idx); return c[0].idx; }
+        c.sort((a, b) => b.p.size - a.p.size || a.idx - b.idx);
+        return c[0].idx;
+      }
+
+      function sortQ(q, sched) {
+        if (sched === 'SJF') q.sort((a, b) => a.remaining - b.remaining || a.arrDeci - b.arrDeci || a.ord - b.ord);
+        else if (sched === 'PRIO') q.sort((a, b) => a.priority - b.priority || a.arrDeci - b.arrDeci || a.ord - b.ord);
+        else if (sched === 'FCFS') q.sort((a, b) => a.arrDeci - b.arrDeci || a.ord - b.ord);
+      }
+
+      function simulate({ osSize, partSizes, jobsInput, queueMode, fitAlgo, schedPolicy, quantumDeci }) {
+        let base = osSize;
+        const parts = partSizes.map((sz, i) => {
+          const obj = { index: i, name: `P${i + 1}`, size: sz, base, active: null, queue: [], schedule: [] };
+          base += sz;
+          return obj;
+        });
+        const totalMem = Math.max(1, base);
+        const maxPart = Math.max(...partSizes, 0);
+
+        const jobs = jobsInput.map((j, i) => ({
+          ...j, ord: i, colorIdx: i, remaining: j.durDeci,
+          assignedPart: null, firstStartDeci: null, endDeci: null, rejected: j.size > maxPart
+        }));
+        const valid = jobs.filter(j => !j.rejected);
+        const singleQ = [];
+        const arrived = new Set();
+        const snapshots = [];
+
+        let t = 0;
+        while (t <= 450) {
+          // 1. Fin o desalojo RR
+          parts.forEach(p => {
+            if (!p.active) return;
+            const { job, slice } = p.active;
+            if (job.remaining <= 0) { job.endDeci = t; p.active = null; }
+            else if (schedPolicy === 'RR' && slice >= quantumDeci) {
+              const hasWait = queueMode === 'per_partition' ? p.queue.length > 0 : singleQ.length > 0;
+              if (hasWait) {
+                p.active = null;
+                if (queueMode === 'per_partition') p.queue.push(job); else singleQ.push(job);
+              } else { p.active.slice = 0; }
+            }
+          });
+
+          // 2. Llegadas
+          valid.filter(j => j.arrDeci <= t && !arrived.has(j.id))
+            .sort((a, b) => a.arrDeci - b.arrDeci || a.ord - b.ord)
+            .forEach(j => {
+              arrived.add(j.id);
+              if (queueMode === 'per_partition') {
+                const idx = pickPart(parts, j.size, fitAlgo, false);
+                if (idx !== -1) { j.assignedPart = idx; parts[idx].queue.push(j); }
+              } else { singleQ.push(j); }
+            });
+
+          // 3. Despacho
+          if (queueMode === 'per_partition') {
+            parts.forEach(p => {
+              if (!p.active && p.queue.length) {
+                sortQ(p.queue, schedPolicy);
+                const job = p.queue.shift();
+                if (job.firstStartDeci === null) job.firstStartDeci = t;
+                p.active = { job, slice: 0 };
+                p.schedule.push({ jobId: job.id, size: job.size, startDeci: t, endDeci: t, colorIdx: job.colorIdx, fi: p.size - job.size });
+              }
+            });
+          } else {
+            sortQ(singleQ, schedPolicy);
+            let moved = true;
+            while (moved) {
+              moved = false;
+              for (let i = 0; i < singleQ.length; i++) {
+                const job = singleQ[i];
+                const idx = pickPart(parts, job.size, fitAlgo, true);
+                if (idx !== -1) {
+                  singleQ.splice(i, 1);
+                  job.assignedPart = idx;
+                  if (job.firstStartDeci === null) job.firstStartDeci = t;
+                  parts[idx].active = { job, slice: 0 };
+                  parts[idx].schedule.push({ jobId: job.id, size: job.size, startDeci: t, endDeci: t, colorIdx: job.colorIdx, fi: parts[idx].size - job.size });
+                  moved = true; break;
+                }
+              }
+            }
+          }
+
+          // 4. Snapshot exacto (K y %)
+          let fi = 0, freeMem = 0, jobsMem = 0;
+          const partStates = parts.map(p => {
+            if (p.active) {
+              const j = p.active.job;
+              const f = p.size - j.size;
+              fi += f; jobsMem += j.size;
+              return { name: p.name, size: p.size, base: p.base, jobId: j.id, jobSize: j.size, colorIdx: j.colorIdx, fi: f, q: p.queue.map(x => x.id) };
+            }
+            freeMem += p.size;
+            return { name: p.name, size: p.size, base: p.base, jobId: null, jobSize: 0, colorIdx: -1, fi: 0, q: p.queue.map(x => x.id) };
+          });
+
+          const waitCnt = queueMode === 'per_partition' ? parts.reduce((s, p) => s + p.queue.length, 0) : singleQ.length;
+          const fe = waitCnt > 0 ? freeMem : 0;
+          const occ = osSize + jobsMem;
+
+          snapshots.push({
+            tDeci: t, partStates, singleQ: singleQ.map(x => x.id), waitCnt,
+            occ, occPct: (occ / totalMem) * 100,
+            freeMem, freePct: (freeMem / totalMem) * 100,
+            fi, fiPct: (fi / totalMem) * 100,
+            fe, fePct: (fe / totalMem) * 100,
+          });
+
+          if (valid.every(j => j.endDeci !== null && j.endDeci <= t)) break;
+
+          parts.forEach(p => {
+            if (p.active) {
+              p.active.job.remaining -= 1;
+              p.active.slice += 1;
+              const seg = p.schedule[p.schedule.length - 1];
+              if (seg) seg.endDeci = t + 1;
+            }
+          });
+          t += 1;
+        }
+
+        const transitions = [];
+        for (const s of snapshots) {
+          const sig = s.partStates.map(p => p.jobId ?? '-').join('|') + '#' + (s.waitCnt > 0 ? 1 : 0);
+          const prev = transitions[transitions.length - 1];
+          if (!prev || prev.sig !== sig) {
+            if (prev) prev.endDeci = s.tDeci;
+            transitions.push({ startDeci: s.tDeci, endDeci: s.tDeci, snap: s, sig });
+          }
+        }
+        if (transitions.length) transitions[transitions.length - 1].endDeci = snapshots[snapshots.length - 1].tDeci;
+
+        const done = valid.filter(j => j.endDeci !== null);
+        const avgReturn = done.length ? done.reduce((s, j) => s + (j.endDeci - j.arrDeci), 0) / done.length / 10 : 0;
+        const avgWait = done.length ? done.reduce((s, j) => s + ((j.endDeci - j.arrDeci) - j.durDeci), 0) / done.length / 10 : 0;
+        const act = snapshots.length > 1 ? snapshots.slice(0, -1) : snapshots;
+        const avg = (fn) => act.reduce((s, x) => s + fn(x), 0) / act.length;
+
+        return {
+          osSize, totalMem, parts, jobs, snapshots, transitions,
+          maxDeci: snapshots[snapshots.length - 1].tDeci,
+          avgReturn, avgWait,
+          avgOcc: avg(x => x.occ), avgOccPct: avg(x => x.occPct),
+          avgFI: avg(x => x.fi), avgFIPct: avg(x => x.fiPct),
+          avgFE: avg(x => x.fe), avgFEPct: avg(x => x.fePct),
+          queueMode,
+        };
+      }
+
+      return { simulate };
+    })();
+
+    /* =========================================================================
+       @module: src/engines/dynamicMemory.js
+       ========================================================================= */
+    const DynamicEngine = (() => {
+      function fromAllocated(totalMem, list) {
+        const sorted = [...list].sort((a, b) => a.base - b.base);
+        const blocks = [];
+        let cur = 0;
+        sorted.forEach((p, idx) => {
+          if (p.base > cur) blocks.push({ name: 'Libre', base: cur, size: p.base - cur, status: 'free', colorIdx: -1 });
+          blocks.push({ ...p, status: 'allocated', colorIdx: p.colorIdx ?? idx });
+          cur = p.base + p.size;
+        });
+        if (cur < totalMem) blocks.push({ name: 'Libre', base: cur, size: totalMem - cur, status: 'free', colorIdx: -1 });
+        return blocks;
+      }
+
+      function coalesce(blocks) {
+        const out = [];
+        for (const b of blocks) {
+          const prev = out[out.length - 1];
+          if (prev && prev.status === 'free' && b.status === 'free') prev.size += b.size;
+          else out.push({ ...b });
+        }
+        return out;
+      }
+
+      function compact(blocks, totalMem) {
+        let cur = 0;
+        const out = blocks.filter(b => b.status === 'allocated').map(b => {
+          const nb = { ...b, base: cur, isNew: false };
+          cur += b.size;
+          return nb;
+        });
+        if (cur < totalMem) out.push({ name: 'Libre', base: cur, size: totalMem - cur, status: 'free', colorIdx: -1 });
+        return { blocks: out, ptr: cur % totalMem };
+      }
+
+      function allocate(blocks, totalMem, ptr, algo, name, size, colorIdx, jobId = null) {
+        const frees = [];
+        blocks.forEach((b, i) => { if (b.status === 'free' && b.size >= size) frees.push(i); });
+        if (!frees.length) return { ok: false, blocks, ptr };
+
+        let chosen = frees[0];
+        if (algo === 'best') chosen = frees.reduce((a, b) => blocks[b].size < blocks[a].size ? b : a, frees[0]);
+        else if (algo === 'worst') chosen = frees.reduce((a, b) => blocks[b].size > blocks[a].size ? b : a, frees[0]);
+        else if (algo === 'next') chosen = frees.find(i => blocks[i].base >= ptr) ?? frees[0];
+
+        const hole = blocks[chosen];
+        const placedBase = hole.base;
+        const rem = hole.size - size;
+        const next = blocks.map(b => ({ ...b, isNew: false }));
+        const ins = [{ name, base: placedBase, size, status: 'allocated', colorIdx, isNew: true, jobId }];
+        if (rem > 0) ins.push({ name: 'Libre', base: placedBase + size, size: rem, status: 'free', colorIdx: -1 });
+        next.splice(chosen, 1, ...ins);
+        return { ok: true, placedBase, rem, blocks: coalesce(next), ptr: (placedBase + size) % totalMem };
+      }
+
+      function simulateTemporal({ totalMem, osSize, jobsInput, fitAlgo, schedPolicy, autoCompact, quantumDeci }) {
+        const userMem = Math.max(1, totalMem - osSize);
+        let blocks = [];
+        if (osSize > 0) blocks.push({ name: 'S.O.', base: 0, size: osSize, status: 'allocated', colorIdx: -1, isOS: true });
+        blocks.push({ name: 'Libre', base: osSize, size: totalMem - osSize, status: 'free', colorIdx: -1 });
+
+        let ptr = osSize % totalMem, compactions = 0;
+        const jobs = jobsInput.map((j, i) => ({
+          ...j, ord: i, colorIdx: i, remaining: j.durDeci, inMem: false, slice: 0,
+          firstStartDeci: null, endDeci: null, rejected: j.size > userMem
+        }));
+        const valid = jobs.filter(j => !j.rejected);
+        const waitQ = [], arrived = new Set(), snapshots = [];
+
+        const sortW = () => {
+          if (schedPolicy === 'SJF') waitQ.sort((a, b) => a.remaining - b.remaining || a.arrDeci - b.arrDeci);
+          else if (schedPolicy === 'PRIO') waitQ.sort((a, b) => a.priority - b.priority || a.arrDeci - b.arrDeci);
+          else if (schedPolicy === 'FCFS') waitQ.sort((a, b) => a.arrDeci - b.arrDeci || a.ord - b.ord);
+        };
+        const freeJob = (id) => {
+          blocks = coalesce(blocks.map(b => b.jobId === id ? { name: 'Libre', base: b.base, size: b.size, status: 'free', colorIdx: -1 } : b));
+        };
+
+        let t = 0;
+        while (t <= 450) {
+          const notes = [];
+          valid.forEach(j => {
+            if (!j.inMem) return;
+            if (j.remaining <= 0) { j.inMem = false; j.endDeci = t; freeJob(j.id); notes.push(`T${j.id} salió (-${j.size}K)`); }
+            else if (schedPolicy === 'RR' && j.slice >= quantumDeci && waitQ.length) {
+              j.inMem = false; j.slice = 0; freeJob(j.id); waitQ.push(j); notes.push(`T${j.id} swap RR`);
+            }
+          });
+
+          valid.filter(j => j.arrDeci <= t && !arrived.has(j.id))
+            .sort((a, b) => a.arrDeci - b.arrDeci || a.ord - b.ord)
+            .forEach(j => { arrived.add(j.id); waitQ.push(j); });
+
+          sortW();
+          let moved = true;
+          while (moved && waitQ.length) {
+            moved = false;
+            for (let i = 0; i < waitQ.length; i++) {
+              const job = waitQ[i];
+              let res = allocate(blocks, totalMem, ptr, fitAlgo, `T${job.id}`, job.size, job.colorIdx, job.id);
+              const totalFree = blocks.filter(b => b.status === 'free').reduce((s, b) => s + b.size, 0);
+              if (!res.ok && autoCompact && totalFree >= job.size) {
+                const c = compact(blocks, totalMem);
+                blocks = c.blocks; ptr = c.ptr; compactions++;
+                notes.push(`Compactación para T${job.id}`);
+                res = allocate(blocks, totalMem, ptr, fitAlgo, `T${job.id}`, job.size, job.colorIdx, job.id);
+              }
+              if (res.ok) {
+                blocks = res.blocks; ptr = res.ptr; job.inMem = true; job.slice = 0;
+                if (job.firstStartDeci === null) job.firstStartDeci = t;
+                waitQ.splice(i, 1);
+                notes.push(`T${job.id} → ${res.placedBase}K`);
+                moved = true; break;
+              }
+            }
+          }
+
+          const holes = blocks.filter(b => b.status === 'free');
+          const freeMem = holes.reduce((s, b) => s + b.size, 0);
+          const occ = totalMem - freeMem;
+          const maxHole = holes.length ? Math.max(...holes.map(b => b.size)) : 0;
+          const blocked = waitQ.some(j => j.size <= freeMem && j.size > maxHole);
+          const fe = blocked ? freeMem : (holes.length > 1 ? freeMem - maxHole : 0);
+
+          snapshots.push({
+            tDeci: t, blocks: blocks.map(b => ({ ...b })),
+            wait: waitQ.map(j => ({ id: j.id, size: j.size })),
+            holeCount: holes.length, blocked,
+            occ, occPct: (occ / totalMem) * 100,
+            freeMem, freePct: (freeMem / totalMem) * 100,
+            fi: 0, fiPct: 0,
+            fe, fePct: (fe / totalMem) * 100,
+            note: notes.join(' · ') || 'Estable',
+          });
+
+          if (valid.every(j => j.endDeci !== null && j.endDeci <= t)) break;
+          valid.forEach(j => { if (j.inMem) { j.remaining -= 1; j.slice += 1; } });
+          t += 1;
+        }
+
+        const transitions = [];
+        for (const s of snapshots) {
+          const sig = s.blocks.map(b => `${b.name}@${b.base}:${b.size}`).join('|') + '#' + s.wait.length;
+          const prev = transitions[transitions.length - 1];
+          if (!prev || prev.sig !== sig) {
+            if (prev) prev.endDeci = s.tDeci;
+            transitions.push({ startDeci: s.tDeci, endDeci: s.tDeci, snap: s, sig });
+          }
+        }
+        if (transitions.length) transitions[transitions.length - 1].endDeci = snapshots[snapshots.length - 1].tDeci;
+
+        const done = valid.filter(j => j.endDeci !== null);
+        const avgReturn = done.length ? done.reduce((s, j) => s + (j.endDeci - j.arrDeci), 0) / done.length / 10 : 0;
+        const act = snapshots.length > 1 ? snapshots.slice(0, -1) : snapshots;
+        const avg = (fn) => act.reduce((s, x) => s + fn(x), 0) / act.length;
+
+        return {
+          totalMem, osSize, jobs, snapshots, transitions, compactions,
+          maxDeci: snapshots[snapshots.length - 1].tDeci,
+          avgReturn, avgOcc: avg(x => x.occ), avgOccPct: avg(x => x.occPct),
+          avgFE: avg(x => x.fe), avgFEPct: avg(x => x.fePct),
+        };
+      }
+
+      return { fromAllocated, coalesce, compact, allocate, simulateTemporal };
+    })();
+
+    /* =========================================================================
+       @module: src/engines/cpuScheduler.js
+       ========================================================================= */
+    const CpuEngine = (() => {
+      function simulate(list, algo, quantum = 2, prioDir = 'low') {
+        const procs = list.map((p, idx) => ({ ...p, colorIdx: idx, rem: p.burst, start: null, end: null }));
+        const n = procs.length;
+        const ticks = [];
+        let done = 0, t = 0, cur = null, rrQ = [], slice = 0;
+        const arrived = new Set();
+        const cmpP = (a, b) => prioDir === 'low' ? a.priority - b.priority : b.priority - a.priority;
+
+        while (done < n && t < 2000) {
+          procs.filter(p => p.arrival <= t && !arrived.has(p.id))
+            .sort((a, b) => a.arrival - b.arrival || a.colorIdx - b.colorIdx)
+            .forEach(p => { arrived.add(p.id); rrQ.push(p); });
+
+          const ready = procs.filter(p => p.arrival <= t && p.rem > 0);
+
+          if (algo === 'RR') {
+            if (cur && cur.rem > 0 && slice >= quantum) { rrQ.push(cur); cur = null; slice = 0; }
+            if (!cur) {
+              while (rrQ.length && rrQ[0].rem <= 0) rrQ.shift();
+              if (rrQ.length) { cur = rrQ.shift(); slice = 0; }
+            }
+          } else if (algo === 'FCFS') {
+            if (!cur && ready.length) cur = [...ready].sort((a, b) => a.arrival - b.arrival || a.colorIdx - b.colorIdx)[0];
+          } else if (algo === 'SJF') {
+            if (!cur && ready.length) cur = [...ready].sort((a, b) => a.burst - b.burst || a.arrival - b.arrival)[0];
+          } else if (algo === 'SRTF') {
+            cur = ready.length ? [...ready].sort((a, b) => a.rem - b.rem || a.arrival - b.arrival)[0] : null;
+          } else if (algo === 'PRIO_NP') {
+            if (!cur && ready.length) cur = [...ready].sort((a, b) => cmpP(a, b) || a.arrival - b.arrival)[0];
+          } else if (algo === 'PRIO_P') {
+            cur = ready.length ? [...ready].sort((a, b) => cmpP(a, b) || a.arrival - b.arrival)[0] : null;
+          } else if (algo === 'HRRN') {
+            if (!cur && ready.length) {
+              const rr = (p) => ((t - p.arrival) + p.burst) / p.burst;
+              cur = [...ready].sort((a, b) => rr(b) - rr(a) || a.arrival - b.arrival)[0];
+            }
+          }
+
+          if (cur) {
+            if (cur.start === null) cur.start = t;
+            const waiting = algo === 'RR'
+              ? rrQ.filter(p => p.rem > 0 && p.id !== cur.id).map(p => p.id)
+              : ready.filter(p => p.id !== cur.id).map(p => p.id);
+            ticks.push({ t, id: cur.id, colorIdx: cur.colorIdx, ready: waiting });
+            cur.rem -= 1;
+            slice += 1;
+            if (cur.rem === 0) { cur.end = t + 1; done += 1; cur = null; slice = 0; }
+          } else {
+            ticks.push({ t, id: null, colorIdx: -1, ready: [] });
+          }
+          t += 1;
+        }
+
+        // Compactar segmentos Gantt
+        const segments = [];
+        let switches = 0, lastProc = null;
+        for (const tk of ticks) {
+          if (tk.id && lastProc && tk.id !== lastProc) switches += 1;
+          if (tk.id) lastProc = tk.id;
+          const prev = segments[segments.length - 1];
+          if (prev && prev.id === tk.id) prev.end = tk.t + 1;
+          else segments.push({ id: tk.id, colorIdx: tk.colorIdx, start: tk.t, end: tk.t + 1 });
+        }
+
+        const totalTime = ticks.length;
+        const busyTime = ticks.filter(x => x.id !== null).length;
+        const results = procs.map(p => {
+          const tr = (p.end ?? totalTime) - p.arrival;
+          const te = tr - p.burst;
+          const resp = (p.start ?? p.arrival) - p.arrival;
+          return { ...p, tr, te, resp };
+        });
+
+        return {
+          ticks, segments, results, totalTime, switches,
+          avgTR: n ? results.reduce((s, p) => s + p.tr, 0) / n : 0,
+          avgTE: n ? results.reduce((s, p) => s + p.te, 0) / n : 0,
+          avgResp: n ? results.reduce((s, p) => s + p.resp, 0) / n : 0,
+          cpuUtil: totalTime ? (busyTime / totalTime) * 100 : 0,
+        };
+      }
+
+      return { simulate };
+    })();
+
+    /* =========================================================================
+       @module: src/charts/svgCharts.js
+       Gráfica SVG Interactiva (Barras Apiladas + Línea Frag. Externa)
+       ========================================================================= */
+    const Charts = (() => {
+      function renderEvolutionSVG({ containerId, snapshots, totalMem, unit, activeIdx, onSelect }) {
+        const el = document.getElementById(containerId);
+        if (!el || !snapshots.length) return;
+
+        const maxVal = unit === 'pct' ? 100 : totalMem;
+        const padL = 42, padR = 12, padT = 10, padB = 26;
+        const H = 190;
+        const plotH = H - padT - padB;
+        const stepW = Math.max(18, Math.min(44, Math.floor(620 / snapshots.length)));
+        const W = padL + padR + snapshots.length * stepW;
+        const yOf = (v) => padT + plotH - (Math.min(v, maxVal) / maxVal) * plotH;
+
+        let grid = '';
+        [0, 0.25, 0.5, 0.75, 1].forEach(r => {
+          const v = maxVal * r;
+          const y = yOf(v);
+          const lbl = unit === 'pct' ? `${Math.round(v)}%` : `${Math.round(v)}K`;
+          grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3,3" />`;
+          grid += `<text x="${padL - 6}" y="${y + 3}" text-anchor="end" font-size="10" fill="currentColor" fill-opacity="0.55" font-family="JetBrains Mono">${lbl}</text>`;
+        });
+
+        let bars = '';
+        const fePts = [];
+        snapshots.forEach((s, i) => {
+          const x = padL + i * stepW;
+          const bw = Math.max(8, stepW - 6);
+          const bx = x + (stepW - bw) / 2;
+
+          const vOcc = unit === 'pct' ? s.occPct : s.occ;
+          const vFI = unit === 'pct' ? s.fiPct : s.fi;
+          const vFree = unit === 'pct' ? s.freePct : s.freeMem;
+          const vFE = unit === 'pct' ? s.fePct : s.fe;
+
+          const yOcc = yOf(vOcc);
+          const hOcc = yOf(0) - yOcc;
+          const yFI = yOf(vOcc + vFI);
+          const hFI = yOcc - yFI;
+          const yFree = yOf(vOcc + vFI + vFree);
+          const hFree = yFI - yFree;
+
+          const isSel = i === activeIdx;
+          const hi = isSel ? `<rect x="${bx - 2}" y="${padT - 2}" width="${bw + 4}" height="${plotH + 4}" rx="4" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-opacity="0.45" stroke-width="1"/>` : '';
+
+          bars += `
+            <g class="cursor-pointer" onclick="${onSelect}(${i})">
+              ${hi}
+              <rect x="${bx}" y="${yFree}" width="${bw}" height="${Math.max(0, hFree)}" fill="#10b981" fill-opacity="0.35" rx="2" />
+              <rect x="${bx}" y="${yFI}" width="${bw}" height="${Math.max(0, hFI)}" fill="#e11d48" fill-opacity="0.88" />
+              <rect x="${bx}" y="${yOcc}" width="${bw}" height="${Math.max(0, hOcc)}" fill="#2563eb" fill-opacity="0.88" />
+              <title>t=${Utils.fDeci(s.tDeci)}s | Ocupado: ${s.occ}K (${s.occPct.toFixed(1)}%) | Libre: ${s.freeMem}K (${s.freePct.toFixed(1)}%) | FI: ${s.fi}K (${s.fiPct.toFixed(1)}%) | FE: ${s.fe}K (${s.fePct.toFixed(1)}%)</title>
+            </g>`;
+
+          fePts.push(`${(bx + bw / 2).toFixed(1)},${yOf(vFE).toFixed(1)}`);
+
+          if (snapshots.length <= 18 || i % Math.ceil(snapshots.length / 14) === 0 || i === snapshots.length - 1) {
+            bars += `<text x="${bx + bw / 2}" y="${H - 8}" text-anchor="middle" font-size="9.5" fill="currentColor" fill-opacity="${isSel ? '1' : '0.55'}" font-weight="${isSel ? '700' : '400'}" font-family="JetBrains Mono">${Utils.fDeci(s.tDeci)}</text>`;
+          }
+        });
+
+        const feLine = `<polyline fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="4,2" points="${fePts.join(' ')}" pointer-events="none" />`;
+
+        el.innerHTML = `<svg width="100%" viewBox="0 0 ${W} ${H}" class="min-w-[440px] select-none">${grid}${bars}${feLine}</svg>`;
+      }
+
+      return { renderEvolutionSVG };
+    })();
+
+    /* =========================================================================
+       @module: src/ui/fixedUI.js
+       ========================================================================= */
+    const FixedUI = (() => {
+      let state = { jobs: [], sim: null, idx: 0, timer: null, unit: 'pct', subView: 'live', tableMode: 'events' };
+
+      function loadPreset(name) {
+        stopPlay();
+        const p = name === 'rr' ? Presets.fixedRR() : name === 'stress15' ? Presets.fixed15() : Presets.taller1();
+        document.getElementById('fx-os').value = p.osSize;
+        document.getElementById('fx-parts').value = p.partitions.join(', ');
+        document.getElementById('fx-fit').value = p.fit;
+        document.getElementById('fx-sched').value = p.sched;
+        document.getElementById('fx-qmode').value = p.queueMode;
+        document.getElementById('fx-quantum').value = (p.quantumDeci / 10).toFixed(1);
+        state.jobs = p.jobs.map(j => ({ ...j }));
+        onSchedChange();
+      }
+
+      function onSchedChange() {
+        const isRR = document.getElementById('fx-sched').value === 'RR';
+        document.getElementById('fx-q-wrap').classList.toggle('hidden', !isRR);
+        document.getElementById('fx-queue-col').classList.toggle('col-span-2', !isRR);
+        run();
+      }
+
+      function addJob() {
+        const size = Math.max(1, parseInt(document.getElementById('fx-add-sz').value, 10) || 4);
+        const durDeci = Math.max(1, Math.round((parseFloat(document.getElementById('fx-add-dur').value) || 0.2) * 10));
+        const arrDeci = Math.max(0, Math.round((parseFloat(document.getElementById('fx-add-arr').value) || 0) * 10));
+        const nextId = state.jobs.reduce((m, j) => Math.max(m, j.id), 0) + 1;
+        state.jobs.push({ id: nextId, size, durDeci, arrDeci, priority: 2 });
+        run();
+        Utils.toast(`Trabajo T${nextId} (${size}K) agregado`);
+      }
+
+      function removeJob(id) {
+        if (state.jobs.length <= 1) return Utils.toast('Deja al menos 1 trabajo');
+        state.jobs = state.jobs.filter(j => j.id !== id);
+        run();
+      }
+
+      function importFile(e) {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const r = new FileReader();
+        r.onload = () => {
+          const rows = Utils.parseRows(String(r.result || ''));
+          const parsed = rows.map((cols, i) => ({
+            id: i + 1,
+            size: Math.max(1, parseInt(cols[1] ?? cols[0], 10) || 4),
+            durDeci: Math.max(1, Math.round((parseFloat(cols[2] ?? 0.3) || 0.3) * 10)),
+            arrDeci: Math.max(0, Math.round((parseFloat(cols[3] ?? 0) || 0) * 10)),
+            priority: Math.max(1, parseInt(cols[4] ?? 2, 10) || 2),
+          }));
+          if (parsed.length) { state.jobs = parsed; run(); Utils.toast(`${parsed.length} trabajos cargados`); }
+        };
+        r.readAsText(file);
+        e.target.value = '';
+      }
+
+      function getConfig() {
+        const osSize = Math.max(0, parseInt(document.getElementById('fx-os').value, 10) || 0);
+        const partSizes = document.getElementById('fx-parts').value
+          .split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n) && n > 0);
+        return {
+          osSize,
+          partSizes: partSizes.length ? partSizes : [4, 10, 16],
+          fitAlgo: document.getElementById('fx-fit').value,
+          schedPolicy: document.getElementById('fx-sched').value,
+          queueMode: document.getElementById('fx-qmode').value,
+          quantumDeci: Math.max(1, Math.round((parseFloat(document.getElementById('fx-quantum').value) || 0.3) * 10)),
+        };
+      }
+
+      function run() {
+        stopPlay();
+        const cfg = getConfig();
+        state.sim = FixedEngine.simulate({ ...cfg, jobsInput: state.jobs });
+        state.idx = 0;
+
+        document.getElementById('fx-job-count').textContent = state.jobs.length;
+        document.getElementById('fx-ram-label').textContent = `${state.sim.totalMem}K Total`;
+        const sl = document.getElementById('fx-slider');
+        sl.max = Math.max(0, state.sim.snapshots.length - 1);
+        sl.value = 0;
+        document.getElementById('fx-t-max').textContent = Utils.fDeci(state.sim.maxDeci);
+
+        renderJobsList();
+        renderTablesAndCompare(cfg);
+        renderInstant(0);
+      }
+
+      function renderJobsList() {
+        document.getElementById('fx-jobs-list').innerHTML = state.sim.jobs.map(j => `
+          <div class="px-3 py-1.5 flex items-center justify-between text-xs font-mono">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background:${Utils.color(j.colorIdx)}"></span>
+              <span class="font-semibold">T${j.id}</span>
+              <span class="text-zinc-500">${j.size}K · ${Utils.fDeci(j.durDeci)}s</span>
+              ${j.rejected ? '<span class="text-[10px] text-rose-500 font-sans">No cabe</span>' : ''}
+            </div>
+            <button onclick="FixedUI.removeJob(${j.id})" class="text-zinc-400 hover:text-rose-500 px-1">×</button>
+          </div>`).join('');
+      }
+
+      function renderInstant(idx) {
+        const sim = state.sim;
+        if (!sim) return;
+        state.idx = Math.max(0, Math.min(idx, sim.snapshots.length - 1));
+        const s = sim.snapshots[state.idx];
+        document.getElementById('fx-slider').value = state.idx;
+        document.getElementById('fx-t-now').textContent = Utils.fDeci(s.tDeci);
+
+        // 5 KPIs limpios (K y %)
+        document.getElementById('fx-kpi-strip').innerHTML = [
+          Utils.kpiCard('Ocupado', `${s.occ}K`, `${s.occPct.toFixed(1)}%`, 'text-blue-600 dark:text-blue-400'),
+          Utils.kpiCard('Libre', `${s.freeMem}K`, `${s.freePct.toFixed(1)}%`, 'text-emerald-600 dark:text-emerald-400'),
+          Utils.kpiCard('Frag. Interna', `${s.fi}K`, `${s.fiPct.toFixed(1)}%`, 'text-rose-600 dark:text-rose-400'),
+          Utils.kpiCard('Frag. Externa', `${s.fe}K`, `${s.fePct.toFixed(1)}%`, 'text-amber-600 dark:text-amber-400'),
+          Utils.kpiCard('Retorno Medio', `${sim.avgReturn.toFixed(4)}s`, `TE ${sim.avgWait.toFixed(2)}s`),
+        ].join('');
+
+        // Mapa físico proporcional
+        const total = sim.totalMem;
+        let mapHTML = '';
+        if (sim.osSize > 0) {
+          const h = Math.max(42, Math.round((sim.osSize / total) * 260));
+          mapHTML += `
+            <div style="min-height:${h}px" class="hatch-so px-3 py-2 flex items-center justify-between text-xs">
+              <div><span class="font-bold">S.O.</span> <span class="font-mono text-[11px] text-zinc-500">0K–${sim.osSize}K</span></div>
+              <span class="font-mono text-[11px] font-semibold">${sim.osSize}K (${Utils.pct(sim.osSize, total)}%)</span>
+            </div>`;
+        }
+        s.partStates.forEach(p => {
+          const h = Math.max(54, Math.round((p.size / total) * 260));
+          const usedW = p.jobId ? (p.jobSize / p.size) * 100 : 0;
+          const fiW = p.jobId ? (p.fi / p.size) * 100 : 0;
+          mapHTML += `
+            <div style="min-height:${h}px" class="flex flex-col">
+              <div class="px-3 py-1 bg-subtle-light dark:bg-subtle-dark flex items-center justify-between text-[10px] font-mono text-zinc-500">
+                <span>${p.name} · ${p.size}K (${p.base}K–${p.base + p.size}K)</span>
+                <span>${p.jobId ? `FI ${p.fi}K` : 'LIBRE'}</span>
+              </div>
+              <div class="flex-1 flex">
+                ${p.jobId ? `
+                  <div style="width:${usedW}%;background:${Utils.color(p.colorIdx)}" class="px-2.5 py-2 text-white flex items-center justify-between text-xs font-mono font-bold truncate">
+                    <span>T${p.jobId}</span><span class="opacity-90">${p.jobSize}K</span>
+                  </div>
+                  ${p.fi > 0 ? `<div style="width:${fiW}%" class="hatch-fi border-l border-rose-500/40 flex items-center justify-center text-[10px] font-mono font-semibold text-rose-600 dark:text-rose-400">${p.fi}K</div>` : ''}
+                ` : `
+                  <div class="w-full hatch-free flex items-center justify-center text-[11px] font-mono text-zinc-500">Disponible · ${p.size}K</div>
+                `}
+              </div>
+            </div>`;
+        });
+        document.getElementById('fx-ram-map').innerHTML = mapHTML;
+
+        // Colas compactas
+        document.getElementById('fx-queues-inline').innerHTML = sim.queueMode === 'single'
+          ? `<div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] uppercase font-bold text-zinc-500">Cola Única:</span>${s.singleQ.length ? s.singleQ.map(id => `<span class="px-1.5 py-0.5 rounded bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark font-mono text-[11px]">T${id}</span>`).join('') : '<span class="text-zinc-400">Vacía</span>'}</div>`
+          : s.partStates.map(p => `<div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] font-mono font-bold text-zinc-500 w-10">${p.name}:</span>${p.q.length ? p.q.map(id => `<span class="px-1.5 py-0.5 rounded bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark font-mono text-[11px]">T${id}</span>`).join('') : '<span class="text-zinc-400 text-[11px]">—</span>'}</div>`).join('');
+
+        // Gráfica SVG interactiva
+        Charts.renderEvolutionSVG({
+          containerId: 'fx-chart',
+          snapshots: sim.snapshots,
+          totalMem: sim.totalMem,
+          unit: state.unit,
+          activeIdx: state.idx,
+          onSelect: 'FixedUI.seek',
+        });
+
+        // Línea de tiempo compacta por partición
+        const maxD = Math.max(1, sim.maxDeci);
+        const curPct = (s.tDeci / maxD) * 100;
+        document.getElementById('fx-gantt').innerHTML = sim.parts.map(p => `
+          <div class="flex items-center gap-2">
+            <span class="w-14 text-[11px] font-mono text-zinc-500 shrink-0">${p.name}(${p.size}K)</span>
+            <div class="relative flex-1 h-6 rounded-md bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark overflow-hidden">
+              ${p.schedule.map(seg => {
+                const l = (seg.startDeci / maxD) * 100;
+                const w = ((seg.endDeci - seg.startDeci) / maxD) * 100;
+                return `<div style="left:${l}%;width:${w}%;background:${Utils.color(seg.colorIdx)}" class="absolute top-0 bottom-0 border-r border-white/40 text-white text-[10px] font-mono font-bold flex items-center justify-center truncate">T${seg.jobId}</div>`;
+              }).join('')}
+              <div style="left:${curPct}%" class="absolute top-0 bottom-0 w-0.5 bg-zinc-900 dark:bg-white pointer-events-none"></div>
+            </div>
+          </div>`).join('');
+      }
+
+      function renderTablesAndCompare(cfg) {
+        const sim = state.sim;
+        // Strip de estados
+        document.getElementById('fx-strip').innerHTML = sim.transitions.map(tr => {
+          const s = tr.snap;
+          const idx = sim.snapshots.findIndex(x => x.tDeci === s.tDeci);
+          return `
+            <button onclick="FixedUI.jumpToLive(${idx})" class="min-w-[132px] text-left rounded-xl border border-hairline-light dark:border-hairline-dark bg-subtle-light dark:bg-subtle-dark p-2.5 hover:border-zinc-500 transition shrink-0">
+              <div class="font-mono text-[11px] font-bold mb-1.5">t=${Utils.fDeci(tr.startDeci)}–${Utils.fDeci(tr.endDeci)}s</div>
+              <div class="space-y-1 text-[10px] font-mono">
+                ${s.partStates.map(p => `<div class="flex justify-between px-1.5 py-0.5 rounded text-white" style="background:${p.jobId ? Utils.color(p.colorIdx) : '#71717a'}"><span>${p.jobId ? 'T' + p.jobId : 'Libre'}</span><span>${p.jobId ? p.jobSize + 'K' : p.size + 'K'}</span></div>`).join('')}
+              </div>
+              <div class="mt-1.5 text-[10px] font-mono text-zinc-500 flex justify-between">
+                <span>FI:${s.fi}K</span><span>${s.occPct.toFixed(0)}%</span>
+              </div>
+            </button>`;
+        }).join('');
+
+        // Tabla de retorno
+        document.getElementById('fx-ret-tbody').innerHTML = sim.jobs.map(j => {
+          if (j.rejected) return `<tr class="text-rose-500"><td class="py-1.5 px-2 font-bold">T${j.id}</td><td colspan="4" class="py-1.5 px-2">Excede partición máxima</td></tr>`;
+          const p = sim.parts[j.assignedPart];
+          const ret = (j.endDeci - j.arrDeci) / 10;
+          return `<tr>
+            <td class="py-1.5 px-2 font-bold">T${j.id} <span class="text-zinc-400 font-normal">${j.size}K</span></td>
+            <td class="py-1.5 px-2">${p ? p.name : '—'}</td>
+            <td class="py-1.5 px-2 text-zinc-500">${Utils.fDeci(j.firstStartDeci)}–${Utils.fDeci(j.endDeci)}s</td>
+            <td class="py-1.5 px-2 font-bold">${ret.toFixed(1)}s</td>
+            <td class="py-1.5 px-2 text-rose-500">${p ? p.size - j.size : 0}K</td>
+          </tr>`;
+        }).join('');
+
+        renderTimeTable();
+
+        // Comparativa 3 políticas
+        const algos = [['best', 'Mejor Ajuste'], ['first', 'Primer Ajuste'], ['worst', 'Peor Ajuste']];
+        const rows = algos.map(([k, lbl]) => ({ k, lbl, r: FixedEngine.simulate({ ...cfg, fitAlgo: k, jobsInput: state.jobs }) }));
+        const bestRet = Math.min(...rows.map(x => x.r.avgReturn));
+        document.getElementById('fx-cmp-tbody').innerHTML = rows.map(({ k, lbl, r }) => `
+          <tr class="${k === cfg.fitAlgo ? 'bg-subtle-light dark:bg-subtle-dark font-semibold' : ''}">
+            <td class="py-2.5 px-3 font-sans">${lbl} ${r.avgReturn === bestRet ? '<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">Óptimo</span>' : ''}</td>
+            <td class="py-2.5 px-3">${r.avgReturn.toFixed(4)}s</td>
+            <td class="py-2.5 px-3">${r.avgWait.toFixed(4)}s</td>
+            <td class="py-2.5 px-3">${r.avgOcc.toFixed(1)}K (${r.avgOccPct.toFixed(1)}%)</td>
+            <td class="py-2.5 px-3 text-rose-500">${r.avgFI.toFixed(1)}K (${r.avgFIPct.toFixed(1)}%)</td>
+            <td class="py-2.5 px-3 text-amber-500">${r.avgFE.toFixed(1)}K (${r.avgFEPct.toFixed(1)}%)</td>
+          </tr>`).join('');
+      }
+
+      function renderTimeTable() {
+        const sim = state.sim;
+        if (!sim) return;
+        const rows = state.tableMode === 'events'
+          ? sim.transitions.map(tr => ({ lbl: `${Utils.fDeci(tr.startDeci)}–${Utils.fDeci(tr.endDeci)}`, s: tr.snap }))
+          : sim.snapshots.map(s => ({ lbl: Utils.fDeci(s.tDeci), s }));
+        document.getElementById('fx-time-tbody').innerHTML = rows.map(({ lbl, s }) => `
+          <tr>
+            <td class="py-1.5 px-2 font-semibold">${lbl}</td>
+            <td class="py-1.5 px-2">${s.occ}K <span class="text-zinc-500">(${s.occPct.toFixed(1)}%)</span></td>
+            <td class="py-1.5 px-2">${s.freeMem}K <span class="text-zinc-500">(${s.freePct.toFixed(1)}%)</span></td>
+            <td class="py-1.5 px-2 text-rose-500">${s.fi}K (${s.fiPct.toFixed(1)}%)</td>
+            <td class="py-1.5 px-2 text-amber-500">${s.fe}K (${s.fePct.toFixed(1)}%)</td>
+          </tr>`).join('');
+      }
+
+      function setUnit(u) {
+        state.unit = u;
+        Utils.setActiveSeg(['fx-u-pct', 'fx-u-kb'], u === 'pct' ? 'fx-u-pct' : 'fx-u-kb');
+        renderInstant(state.idx);
+      }
+
+      function setSubView(v) {
+        state.subView = v;
+        ['live', 'table', 'compare'].forEach(k => document.getElementById(`fx-view-${k}`).classList.toggle('hidden', k !== v));
+        Utils.setActiveSeg(['fx-sv-live', 'fx-sv-table', 'fx-sv-compare'], `fx-sv-${v}`);
+      }
+
+      function setTableMode(m) {
+        state.tableMode = m;
+        Utils.setActiveSeg(['fx-tm-ev', 'fx-tm-tk'], m === 'events' ? 'fx-tm-ev' : 'fx-tm-tk');
+        renderTimeTable();
+      }
+
+      function seek(i) { renderInstant(i); }
+      function jumpToLive(i) { setSubView('live'); renderInstant(i); }
+      function step(d) { stopPlay(); renderInstant(state.idx + d); }
+      function stopPlay() {
+        if (state.timer) { clearInterval(state.timer); state.timer = null; }
+        const btn = document.getElementById('fx-play-btn');
+        if (btn) btn.textContent = '▶ Play';
+      }
+      function togglePlay() {
+        if (!state.sim) return;
+        if (state.timer) return stopPlay();
+        if (state.idx >= state.sim.snapshots.length - 1) state.idx = 0;
+        document.getElementById('fx-play-btn').textContent = '⏸ Pausa';
+        state.timer = setInterval(() => {
+          if (state.idx >= state.sim.snapshots.length - 1) return stopPlay();
+          renderInstant(state.idx + 1);
+        }, 550);
+      }
+
+      function exportCSV() {
+        if (!state.sim) return;
+        const lines = ['t_s,Ocupado_K,Ocupado_Pct,Libre_K,Libre_Pct,FragInt_K,FragInt_Pct,FragExt_K,FragExt_Pct'];
+        state.sim.snapshots.forEach(s => lines.push([
+          Utils.fDeci(s.tDeci), s.occ, s.occPct.toFixed(1), s.freeMem, s.freePct.toFixed(1),
+          s.fi, s.fiPct.toFixed(1), s.fe, s.fePct.toFixed(1)
+        ].join(',')));
+        Utils.download('memoria_fija.csv', lines.join('\n'));
+      }
+
+      return { loadPreset, onSchedChange, addJob, removeJob, importFile, run, seek, jumpToLive, step, togglePlay, stopPlay, setUnit, setSubView, setTableMode, exportCSV };
+    })();
+
+    /* =========================================================================
+       @module: src/ui/dynamicUI.js
+       ========================================================================= */
+    const DynUI = (() => {
+      let mode = 'temporal';
+      let temp = { jobs: [], sim: null, idx: 0, timer: null, unit: 'pct', subView: 'live' };
+      let t2 = { total: 170, blocks: [], ptr: 0, pending: [], logs: [], subView: 'map' };
+
+      function setMode(m) {
+        stopPlayTemp();
+        mode = m;
+        document.getElementById('dyn-ctrl-temp').classList.toggle('hidden', m !== 'temporal');
+        document.getElementById('dyn-ctrl-t2').classList.toggle('hidden', m !== 'taller2');
+        document.getElementById('dyn-stage-temp').classList.toggle('hidden', m !== 'temporal');
+        document.getElementById('dyn-stage-t2').classList.toggle('hidden', m !== 'taller2');
+        Utils.setActiveSeg(['dyn-mode-temp', 'dyn-mode-t2'], m === 'temporal' ? 'dyn-mode-temp' : 'dyn-mode-t2');
+        if (m === 'taller2') renderT2();
+      }
+
+      /* --- MODO TEMPORAL --- */
+      function loadPreset(name) {
+        stopPlayTemp();
+        const p = name === 'frag' ? Presets.dynFrag() : Presets.dynClassic();
+        document.getElementById('dt-total').value = p.totalMem;
+        document.getElementById('dt-os').value = p.osSize;
+        document.getElementById('dt-fit').value = p.fit;
+        document.getElementById('dt-sched').value = p.sched;
+        document.getElementById('dt-compact').checked = p.autoCompact;
+        document.getElementById('dt-q').value = (p.quantumDeci / 10).toFixed(1);
+        temp.jobs = p.jobs.map(j => ({ ...j }));
+        onTempSchedChange();
+      }
+
+      function onTempSchedChange() {
+        document.getElementById('dt-q-wrap').classList.toggle('hidden', document.getElementById('dt-sched').value !== 'RR');
+        runTemporal();
+      }
+
+      function addTempJob() {
+        const size = Math.max(1, parseInt(document.getElementById('dt-add-sz').value, 10) || 10);
+        const durDeci = Math.max(1, Math.round((parseFloat(document.getElementById('dt-add-dur').value) || 0.3) * 10));
+        const arrDeci = Math.max(0, Math.round((parseFloat(document.getElementById('dt-add-arr').value) || 0) * 10));
+        const id = temp.jobs.reduce((m, j) => Math.max(m, j.id), 0) + 1;
+        temp.jobs.push({ id, size, durDeci, arrDeci, priority: 2 });
+        runTemporal();
+      }
+
+      function removeTempJob(id) {
+        if (temp.jobs.length <= 1) return;
+        temp.jobs = temp.jobs.filter(j => j.id !== id);
+        runTemporal();
+      }
+
+      function getTempCfg() {
+        return {
+          totalMem: Math.max(16, parseInt(document.getElementById('dt-total').value, 10) || 64),
+          osSize: Math.max(0, parseInt(document.getElementById('dt-os').value, 10) || 0),
+          fitAlgo: document.getElementById('dt-fit').value,
+          schedPolicy: document.getElementById('dt-sched').value,
+          autoCompact: document.getElementById('dt-compact').checked,
+          quantumDeci: Math.max(1, Math.round((parseFloat(document.getElementById('dt-q').value) || 0.4) * 10)),
+        };
+      }
+
+      function runTemporal() {
+        stopPlayTemp();
+        const cfg = getTempCfg();
+        temp.sim = DynamicEngine.simulateTemporal({ ...cfg, jobsInput: temp.jobs });
+        temp.idx = 0;
+
+        const sl = document.getElementById('dt-slider');
+        sl.max = Math.max(0, temp.sim.snapshots.length - 1);
+        sl.value = 0;
+        document.getElementById('dt-t-max').textContent = Utils.fDeci(temp.sim.maxDeci);
+
+        document.getElementById('dt-jobs-list').innerHTML = temp.sim.jobs.map(j => `
+          <div class="px-3 py-1.5 flex items-center justify-between text-xs font-mono">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full" style="background:${Utils.color(j.colorIdx)}"></span>
+              <span class="font-semibold">T${j.id}</span>
+              <span class="text-zinc-500">${j.size}K · ${Utils.fDeci(j.durDeci)}s</span>
+            </div>
+            <button onclick="DynUI.removeTempJob(${j.id})" class="text-zinc-400 hover:text-rose-500 px-1">×</button>
+          </div>`).join('');
+
+        // Tabla de transiciones
+        document.getElementById('dt-time-tbody').innerHTML = temp.sim.transitions.map(tr => {
+          const s = tr.snap;
+          return `<tr>
+            <td class="py-1.5 px-2 font-semibold">${Utils.fDeci(tr.startDeci)}–${Utils.fDeci(tr.endDeci)}</td>
+            <td class="py-1.5 px-2">${s.occ}K (${s.occPct.toFixed(1)}%)</td>
+            <td class="py-1.5 px-2">${s.freeMem}K (${s.freePct.toFixed(1)}%)</td>
+            <td class="py-1.5 px-2 text-zinc-400">0K (0%)</td>
+            <td class="py-1.5 px-2 text-amber-500">${s.fe}K (${s.fePct.toFixed(1)}%)</td>
+            <td class="py-1.5 px-2">${s.holeCount}</td>
+          </tr>`;
+        }).join('');
+
+        // Comparativa 4 algoritmos
+        const algos = [['first','Primer Ajuste'],['best','Mejor Ajuste'],['worst','Peor Ajuste'],['next','Siguiente Ajuste']];
+        document.getElementById('dt-cmp-tbody').innerHTML = algos.map(([k, lbl]) => {
+          const r = DynamicEngine.simulateTemporal({ ...cfg, fitAlgo: k, jobsInput: temp.jobs });
+          return `<tr class="${k === cfg.fitAlgo ? 'bg-subtle-light dark:bg-subtle-dark font-semibold' : ''}">
+            <td class="py-2.5 px-3 font-sans">${lbl}</td>
+            <td class="py-2.5 px-3">${r.avgReturn.toFixed(3)}s</td>
+            <td class="py-2.5 px-3">${r.avgOcc.toFixed(1)}K (${r.avgOccPct.toFixed(1)}%)</td>
+            <td class="py-2.5 px-3 text-amber-500">${r.avgFE.toFixed(1)}K (${r.avgFEPct.toFixed(1)}%)</td>
+            <td class="py-2.5 px-3">${r.compactions}</td>
+          </tr>`;
+        }).join('');
+
+        renderTempInstant(0);
+      }
+
+      function renderTempInstant(idx) {
+        const sim = temp.sim;
+        if (!sim) return;
+        temp.idx = Math.max(0, Math.min(idx, sim.snapshots.length - 1));
+        const s = sim.snapshots[temp.idx];
+        document.getElementById('dt-slider').value = temp.idx;
+        document.getElementById('dt-t-now').textContent = Utils.fDeci(s.tDeci);
+        document.getElementById('dt-note').textContent = s.note;
+
+        document.getElementById('dt-kpi-strip').innerHTML = [
+          Utils.kpiCard('Ocupado', `${s.occ}K`, `${s.occPct.toFixed(1)}%`, 'text-blue-600 dark:text-blue-400'),
+          Utils.kpiCard('Libre', `${s.freeMem}K`, `${s.freePct.toFixed(1)}%`, 'text-emerald-600 dark:text-emerald-400'),
+          Utils.kpiCard('Frag. Interna', '0K', '0.0%', 'text-zinc-400'),
+          Utils.kpiCard('Frag. Externa', `${s.fe}K`, `${s.fePct.toFixed(1)}%`, 'text-amber-600 dark:text-amber-400'),
+          Utils.kpiCard('Retorno Medio', `${sim.avgReturn.toFixed(3)}s`, `${s.holeCount} hueco(s)`),
+        ].join('');
+
+        renderMemoryBar('dt-bar', 'dt-ticks', s.blocks, sim.totalMem, null);
+
+        document.getElementById('dt-wait').innerHTML = s.wait.length
+          ? s.wait.map(w => `<span class="px-2 py-0.5 rounded bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark">T${w.id} (${w.size}K)</span>`).join('')
+          : '<span class="text-zinc-400 font-sans">Vacía</span>';
+
+        Charts.renderEvolutionSVG({
+          containerId: 'dt-chart', snapshots: sim.snapshots, totalMem: sim.totalMem,
+          unit: temp.unit, activeIdx: temp.idx, onSelect: 'DynUI.seekTemp',
+        });
+      }
+
+      function renderMemoryBar(barId, ticksId, blocks, total, onClickAllocated) {
+        document.getElementById(barId).innerHTML = blocks.map((b, i) => {
+          const w = (b.size / total) * 100;
+          if (b.status === 'free') {
+            return `<div style="width:${w}%" class="h-full hatch-free border-r border-zinc-300 dark:border-zinc-700 last:border-r-0 flex flex-col items-center justify-center overflow-hidden px-1" title="Libre ${b.size}K (${b.base}–${b.base + b.size}K)">
+              ${w > 5 ? `<span class="text-[10px] font-mono font-semibold text-zinc-600 dark:text-zinc-400">${b.size}K</span>` : ''}
+            </div>`;
+          }
+          const bg = b.isOS ? '' : `background:${Utils.color(b.colorIdx)}`;
+          const cls = b.isOS ? 'hatch-so text-zinc-700 dark:text-zinc-200' : 'text-white';
+          const click = onClickAllocated ? `onclick="${onClickAllocated}(${i})"` : '';
+          return `<div ${click} style="width:${w}%;${bg}" class="h-full ${cls} ${onClickAllocated ? 'cursor-pointer hover:brightness-110' : ''} ${b.isNew ? 'ring-2 ring-inset ring-white/80' : ''} border-r border-white/25 last:border-r-0 flex flex-col items-center justify-center overflow-hidden px-1 transition" title="${b.name}: ${b.size}K (${b.base}–${b.base + b.size}K)">
+            ${w > 5 ? `<span class="text-[11px] font-mono font-bold truncate">${b.name}</span><span class="text-[9px] font-mono opacity-85">${b.size}K</span>` : ''}
+          </div>`;
+        }).join('');
+
+        const pts = [0, ...blocks.map(b => b.base + b.size)];
+        document.getElementById(ticksId).innerHTML = pts.map((pos, idx) => {
+          const left = (pos / total) * 100;
+          const tr = idx === 0 ? 'translateX(0)' : idx === pts.length - 1 ? 'translateX(-100%)' : 'translateX(-50%)';
+          return `<span style="left:${left}%;transform:${tr}" class="absolute top-0">${pos}</span>`;
+        }).join('');
+      }
+
+      /* --- MODO TALLER 2 (170K) --- */
+      function resetT2() {
+        t2.total = 170;
+        t2.blocks = DynamicEngine.fromAllocated(170, Presets.taller2Init());
+        t2.ptr = 0;
+        t2.pending = [{ name: 'P1', size: 13, colorIdx: 2 }, { name: 'P2', size: 5, colorIdx: 5 }];
+        t2.logs = ['Estado inicial Taller 2: 170K · Huecos libres en 40K(16K), 86K(14K), 112K(5K), 147K(23K).'];
+        renderT2();
+      }
+
+      function allocT2Item(name, size, colorIdx, fromPendingIdx = -1) {
+        const algo = document.getElementById('t2-algo').value;
+        const res = DynamicEngine.allocate(t2.blocks, t2.total, t2.ptr, algo, name, size, colorIdx);
+        if (!res.ok) {
+          t2.logs.unshift(`✗ ${name} (${size}K): sin hueco contiguo disponible (prueba Compactar).`);
+          Utils.toast('Sin hueco contiguo suficiente');
+        } else {
+          t2.blocks = res.blocks; t2.ptr = res.ptr;
+          t2.logs.unshift(`✓ [${algo.toUpperCase()}] ${name} (${size}K) → Base ${res.placedBase}K (sobrante ${res.rem}K).`);
+          if (fromPendingIdx >= 0) t2.pending.splice(fromPendingIdx, 1);
+        }
+        renderT2();
+      }
+
+      function runT2Sequence() {
+        resetT2();
+        const queue = [...t2.pending];
+        t2.pending = [];
+        queue.forEach(q => allocT2Item(q.name, q.size, q.colorIdx));
+      }
+
+      function allocCustomT2() {
+        const name = (document.getElementById('t2-in-name').value || 'Px').trim();
+        const size = Math.max(1, parseInt(document.getElementById('t2-in-size').value, 10) || 5);
+        allocT2Item(name, size, t2.blocks.length + 2);
+      }
+
+      function freeT2Block(idx) {
+        const b = t2.blocks[idx];
+        if (!b || b.status !== 'allocated') return;
+        t2.blocks[idx] = { name: 'Libre', base: b.base, size: b.size, status: 'free', colorIdx: -1 };
+        t2.blocks = DynamicEngine.coalesce(t2.blocks);
+        t2.logs.unshift(`↺ Liberado ${b.name} (${b.size}K en ${b.base}K) + fusión de huecos.`);
+        renderT2();
+      }
+
+      function compactT2() {
+        const c = DynamicEngine.compact(t2.blocks, t2.total);
+        t2.blocks = c.blocks; t2.ptr = c.ptr;
+        t2.logs.unshift('Compactación ejecutada: huecos consolidados al final.');
+        renderT2();
+      }
+
+      function renderT2() {
+        const holes = t2.blocks.filter(b => b.status === 'free');
+        const free = holes.reduce((s, b) => s + b.size, 0);
+        const occ = t2.total - free;
+        const maxH = holes.length ? Math.max(...holes.map(b => b.size)) : 0;
+        const fe = holes.length > 1 ? free - maxH : 0;
+
+        document.getElementById('t2-ptr').textContent = `Ptr: ${t2.ptr}K`;
+        document.getElementById('t2-kpi-strip').innerHTML = [
+          Utils.kpiCard('Ocupado', `${occ}K`, `${Utils.pct(occ, t2.total)}%`, 'text-blue-600 dark:text-blue-400'),
+          Utils.kpiCard('Libre', `${free}K`, `${Utils.pct(free, t2.total)}%`, 'text-emerald-600 dark:text-emerald-400'),
+          Utils.kpiCard('Frag. Interna', '0K', '0.0%', 'text-zinc-400'),
+          Utils.kpiCard('Frag. Externa', `${fe}K`, `${Utils.pct(fe, t2.total)}% · ${holes.length}h`, 'text-amber-600 dark:text-amber-400'),
+        ].join('');
+
+        document.getElementById('t2-pending').innerHTML = t2.pending.length
+          ? t2.pending.map((p, i) => `<button onclick="DynUI.allocT2Pending(${i})" class="px-2.5 py-1 rounded-lg bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark text-xs font-mono font-semibold hover:border-zinc-500">+ ${p.name} (${p.size}K)</button>`).join('')
+          : '<span class="text-xs text-emerald-600 dark:text-emerald-400 font-medium">P1 y P2 ubicados ✓</span>';
+
+        renderMemoryBar('t2-bar', 't2-ticks', t2.blocks, t2.total, 'DynUI.freeT2Block');
+        document.getElementById('t2-log').innerHTML = t2.logs.map(l => `<div>${l}</div>`).join('');
+
+        document.getElementById('t2-tbody').innerHTML = t2.blocks.map((b, i) => `
+          <tr>
+            <td class="py-1.5 px-2 font-semibold">${b.name}</td>
+            <td class="py-1.5 px-2 text-zinc-500">${b.base}K – ${b.base + b.size}K</td>
+            <td class="py-1.5 px-2">${b.size}K <span class="text-zinc-500">(${Utils.pct(b.size, t2.total)}%)</span></td>
+            <td class="py-1.5 px-2">${b.status === 'allocated' ? 'Asignado' : '<span class="text-emerald-600 dark:text-emerald-400">Hueco Libre</span>'}</td>
+            <td class="py-1.5 px-2 text-right">${b.status === 'allocated' ? `<button onclick="DynUI.freeT2Block(${i})" class="text-[11px] text-rose-500 hover:underline">Liberar</button>` : '—'}</td>
+          </tr>`).join('');
+
+        // Comparativa 4 algoritmos Taller 2
+        const algos = [['first','Primer Ajuste'],['best','Mejor Ajuste'],['worst','Peor Ajuste'],['next','Siguiente Ajuste']];
+        document.getElementById('t2-view-cmp').innerHTML = algos.map(([k, lbl]) => {
+          let bl = DynamicEngine.fromAllocated(170, Presets.taller2Init());
+          const r1 = DynamicEngine.allocate(bl, 170, 0, k, 'P1', 13, 2);
+          const r2 = DynamicEngine.allocate(r1.blocks, 170, r1.ptr, k, 'P2', 5, 5);
+          return `
+            <div class="rounded-xl border border-hairline-light dark:border-hairline-dark bg-subtle-light dark:bg-subtle-dark p-3 space-y-2">
+              <div class="flex justify-between text-xs font-bold"><span>${lbl}</span><span class="font-mono text-[11px] text-zinc-500">P1→${r1.placedBase}K · P2→${r2.placedBase}K</span></div>
+              <div class="w-full h-9 rounded-lg border border-zinc-300 dark:border-zinc-700 overflow-hidden flex">
+                ${r2.blocks.map(b => `<div style="width:${(b.size/170)*100}%;${b.status==='allocated'?'background:'+Utils.color(b.colorIdx):''}" class="h-full ${b.status==='free'?'hatch-free':'text-white'} text-[9px] font-mono font-bold flex items-center justify-center border-r border-white/20 last:border-r-0">${b.size>=12?b.name:''}</div>`).join('')}
+              </div>
+              <div class="text-[11px] font-mono text-zinc-500">Sobrantes: P1=${r1.rem}K · P2=${r2.rem}K</div>
+            </div>`;
+        }).join('');
+      }
+
+      function allocT2Pending(i) { const p = t2.pending[i]; if (p) allocT2Item(p.name, p.size, p.colorIdx, i); }
+      function setUnit(u) { temp.unit = u; Utils.setActiveSeg(['dt-u-pct','dt-u-kb'], u==='pct'?'dt-u-pct':'dt-u-kb'); renderTempInstant(temp.idx); }
+      function setTempSubView(v) { temp.subView = v; ['live','table','compare'].forEach(k => document.getElementById(`dt-view-${k}`).classList.toggle('hidden', k !== v)); Utils.setActiveSeg(['dt-sv-live','dt-sv-table','dt-sv-compare'], `dt-sv-${v}`); }
+      function setT2SubView(v) { t2.subView = v; document.getElementById('t2-view-map').classList.toggle('hidden', v !== 'map'); document.getElementById('t2-view-cmp').classList.toggle('hidden', v !== 'cmp'); Utils.setActiveSeg(['t2-sv-map','t2-sv-cmp'], `t2-sv-${v}`); }
+      function seekTemp(i) { renderTempInstant(i); }
+      function stepTemp(d) { stopPlayTemp(); renderTempInstant(temp.idx + d); }
+      function stopPlayTemp() { if (temp.timer) { clearInterval(temp.timer); temp.timer = null; } const b = document.getElementById('dt-play-btn'); if (b) b.textContent = '▶ Play'; }
+      function togglePlayTemp() {
+        if (temp.timer) return stopPlayTemp();
+        if (temp.idx >= temp.sim.snapshots.length - 1) temp.idx = 0;
+        document.getElementById('dt-play-btn').textContent = '⏸ Pausa';
+        temp.timer = setInterval(() => {
+          if (temp.idx >= temp.sim.snapshots.length - 1) return stopPlayTemp();
+          renderTempInstant(temp.idx + 1);
+        }, 550);
+      }
+      function exportCSV() {
+        if (mode === 'taller2') {
+          const rows = ['Bloque,Base,Limite,Tamano_K,Porcentaje,Estado', ...t2.blocks.map(b => `${b.name},${b.base},${b.base+b.size},${b.size},${Utils.pct(b.size,t2.total)},${b.status}`)];
+          Utils.download('memoria_dinamica_taller2.csv', rows.join('\n'));
+        } else if (temp.sim) {
+          const rows = ['t_s,Ocupado_K,Ocupado_Pct,Libre_K,Libre_Pct,FragExt_K,FragExt_Pct,Huecos', ...temp.sim.snapshots.map(s => `${Utils.fDeci(s.tDeci)},${s.occ},${s.occPct.toFixed(1)},${s.freeMem},${s.freePct.toFixed(1)},${s.fe},${s.fePct.toFixed(1)},${s.holeCount}`)];
+          Utils.download('memoria_dinamica_temporal.csv', rows.join('\n'));
+        }
+      }
+
+      return { setMode, loadPreset, onTempSchedChange, addTempJob, removeTempJob, runTemporal, seekTemp, stepTemp, togglePlayTemp, stopPlayTemp, setUnit, setTempSubView, resetT2, runT2Sequence, allocCustomT2, allocT2Pending, freeT2Block, compactT2, renderT2, setT2SubView, exportCSV };
+    })();
+
+    /* =========================================================================
+       @module: src/ui/cpuUI.js
+       ========================================================================= */
+    const CpuUI = (() => {
+      let state = { procs: [], sim: null, t: 0, timer: null, subView: 'gantt' };
+
+      function loadPreset(k) {
+        stopPlay();
+        state.procs = k === 'p15' ? Presets.cpuN(15) : k === 'p25' ? Presets.cpuN(25) : Presets.cpu5();
+        onConfigChange();
+      }
+
+      function onConfigChange() {
+        const algo = document.getElementById('cpu-algo').value;
+        document.getElementById('cpu-q-wrap').classList.toggle('hidden', algo !== 'RR');
+        document.getElementById('cpu-prio-wrap').classList.toggle('hidden', !algo.startsWith('PRIO'));
+        run();
+      }
+
+      function addProcess() {
+        const arrival = Math.max(0, parseInt(document.getElementById('cpu-in-arr').value, 10) || 0);
+        const burst = Math.max(1, parseInt(document.getElementById('cpu-in-burst').value, 10) || 3);
+        const priority = Math.max(1, parseInt(document.getElementById('cpu-in-prio').value, 10) || 2);
+        state.procs.push({ id: `P${state.procs.length + 1}`, arrival, burst, priority });
+        run();
+      }
+
+      function removeProcess(id) {
+        if (state.procs.length <= 1) return;
+        state.procs = state.procs.filter(p => p.id !== id);
+        run();
+      }
+
+      function importFile(e) {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          const rows = Utils.parseRows(String(r.result || ''));
+          const parsed = rows.map((c, i) => ({
+            id: isNaN(Number(c[0])) ? c[0] : `P${i + 1}`,
+            arrival: Math.max(0, parseInt(c[1] ?? 0, 10) || 0),
+            burst: Math.max(1, parseInt(c[2] ?? 3, 10) || 3),
+            priority: Math.max(1, parseInt(c[3] ?? 2, 10) || 2),
+          }));
+          if (parsed.length) { state.procs = parsed; run(); Utils.toast(`${parsed.length} procesos importados`); }
+        };
+        r.readAsText(f);
+        e.target.value = '';
+      }
+
+      function run() {
+        stopPlay();
+        const algo = document.getElementById('cpu-algo').value;
+        const q = Math.max(1, parseInt(document.getElementById('cpu-q').value, 10) || 2);
+        const pdir = document.getElementById('cpu-prio-dir').value;
+        state.sim = CpuEngine.simulate(state.procs, algo, q, pdir);
+        state.t = state.sim.totalTime;
+
+        document.getElementById('cpu-count').textContent = state.procs.length;
+        const sl = document.getElementById('cpu-slider');
+        sl.max = state.sim.totalTime; sl.value = state.t;
+        document.getElementById('cpu-t-max').textContent = state.sim.totalTime;
+
+        document.getElementById('cpu-list').innerHTML = state.procs.map((p, i) => `
+          <div class="px-3 py-1.5 flex items-center justify-between text-xs font-mono">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full" style="background:${Utils.color(i)}"></span>
+              <span class="font-semibold">${p.id}</span>
+              <span class="text-zinc-500">TL:${p.arrival} · TRf:${p.burst} · P:${p.priority}</span>
+            </div>
+            <button onclick="CpuUI.removeProcess('${p.id}')" class="text-zinc-400 hover:text-rose-500 px-1">×</button>
+          </div>`).join('');
+
+        document.getElementById('cpu-kpi-strip').innerHTML = [
+          Utils.kpiCard('Retorno Medio', state.sim.avgTR.toFixed(2), 'u.t.', 'text-blue-600 dark:text-blue-400'),
+          Utils.kpiCard('Espera Media', state.sim.avgTE.toFixed(2), 'u.t.', 'text-amber-600 dark:text-amber-400'),
+          Utils.kpiCard('Respuesta Media', state.sim.avgResp.toFixed(2), 'u.t.'),
+          Utils.kpiCard('Uso de CPU', `${state.sim.cpuUtil.toFixed(1)}%`, `${state.sim.totalTime} u.t.`, 'text-emerald-600 dark:text-emerald-400'),
+          Utils.kpiCard('Cambios Ctx', state.sim.switches, algo),
+        ].join('');
+
+        document.getElementById('cpu-res-tbody').innerHTML = state.sim.results.map(p => `
+          <tr>
+            <td class="py-1.5 px-2 font-bold">${p.id}</td><td class="py-1.5 px-2">${p.arrival}</td><td class="py-1.5 px-2">${p.burst}</td>
+            <td class="py-1.5 px-2">${p.start ?? '—'}</td><td class="py-1.5 px-2">${p.end ?? '—'}</td>
+            <td class="py-1.5 px-2 font-bold">${p.tr}</td><td class="py-1.5 px-2">${p.te}</td><td class="py-1.5 px-2">${p.resp}</td>
+          </tr>`).join('');
+
+        const algos = [['FCFS','FCFS'],['SJF','SJF'],['SRTF','SRTF'],['RR',`Round Robin (Q=${q})`],['PRIO_NP','Prioridad NP'],['PRIO_P','Prioridad Aprop.'],['HRRN','HRRN']];
+        document.getElementById('cpu-cmp-tbody').innerHTML = algos.map(([k, lbl]) => {
+          const r = CpuEngine.simulate(state.procs, k, q, pdir);
+          return `<tr class="${k === algo ? 'bg-subtle-light dark:bg-subtle-dark font-semibold' : ''}">
+            <td class="py-2 px-3 font-sans">${lbl}</td><td class="py-2 px-3">${r.avgTR.toFixed(2)}</td>
+            <td class="py-2 px-3">${r.avgTE.toFixed(2)}</td><td class="py-2 px-3">${r.cpuUtil.toFixed(1)}%</td><td class="py-2 px-3">${r.switches}</td>
+          </tr>`;
+        }).join('');
+
+        renderGanttAt(state.t);
+      }
+
+      function renderGanttAt(t) {
+        const sim = state.sim;
+        if (!sim) return;
+        state.t = Math.max(0, Math.min(t, sim.totalTime));
+        document.getElementById('cpu-slider').value = state.t;
+        document.getElementById('cpu-t-now').textContent = state.t;
+
+        const tick = state.t > 0 ? sim.ticks[state.t - 1] : null;
+        document.getElementById('cpu-active').textContent = tick ? (tick.id || 'IDLE') : 'Inicio';
+        document.getElementById('cpu-ready').innerHTML = tick && tick.ready.length
+          ? tick.ready.map(id => `<span class="px-1.5 py-0.5 rounded bg-surface-light dark:bg-surface-dark border border-hairline-light dark:border-hairline-dark">${id}</span>`).join('')
+          : '<span class="text-zinc-400 font-sans">Vacía</span>';
+
+        const tot = Math.max(1, sim.totalTime);
+        const vis = sim.segments
+          .filter(s => s.start < state.t)
+          .map(s => ({ ...s, end: Math.min(s.end, state.t) }));
+
+        document.getElementById('cpu-gantt-box').innerHTML = `
+          <div class="relative w-full h-14 rounded-xl bg-subtle-light dark:bg-subtle-dark border border-hairline-light dark:border-hairline-dark overflow-hidden">
+            ${vis.map(s => {
+              const l = (s.start / tot) * 100;
+              const w = ((s.end - s.start) / tot) * 100;
+              return s.id
+                ? `<div style="left:${l}%;width:${w}%;background:${Utils.color(s.colorIdx)}" class="absolute top-0 bottom-0 border-r border-white/30 text-white text-xs font-mono font-bold flex items-center justify-center truncate" title="${s.id}: ${s.start}→${s.end}">${w > 3.5 ? s.id : ''}</div>`
+                : `<div style="left:${l}%;width:${w}%" class="absolute top-0 bottom-0 hatch-free border-r border-zinc-300 dark:border-zinc-700 text-[10px] font-mono text-zinc-500 flex items-center justify-center">IDLE</div>`;
+            }).join('')}
+          </div>
+          <div class="relative h-5 mt-1 text-[10px] font-mono text-zinc-500">
+            ${[0, ...vis.map(s => s.end)].filter((v, i, a) => a.indexOf(v) === i).map(pos => `<span style="left:${(pos/tot)*100}%;transform:translateX(${pos===0?'0':pos===tot?'-100%':'-50%'})" class="absolute top-0">${pos}</span>`).join('')}
+          </div>`;
+      }
+
+      function setSubView(v) { state.subView = v; ['gantt','table','cmp'].forEach(k => document.getElementById(`cpu-view-${k}`).classList.toggle('hidden', k !== v)); Utils.setActiveSeg(['cpu-sv-gantt','cpu-sv-table','cpu-sv-cmp'], `cpu-sv-${v}`); }
+      function seek(t) { renderGanttAt(t); }
+      function step(d) { stopPlay(); renderGanttAt(state.t + d); }
+      function stopPlay() { if (state.timer) { clearInterval(state.timer); state.timer = null; } const b = document.getElementById('cpu-play-btn'); if (b) b.textContent = '▶ Play'; }
+      function togglePlay() {
+        if (state.timer) return stopPlay();
+        if (state.t >= state.sim.totalTime) state.t = 0;
+        document.getElementById('cpu-play-btn').textContent = '⏸ Pausa';
+        state.timer = setInterval(() => {
+          if (state.t >= state.sim.totalTime) return stopPlay();
+          renderGanttAt(state.t + 1);
+        }, 280);
+      }
+      function exportCSV() {
+        if (!state.sim) return;
+        const rows = ['Proceso,Llegada,Rafaga,Inicio,Fin,Retorno,Espera,Respuesta', ...state.sim.results.map(p => `${p.id},${p.arrival},${p.burst},${p.start},${p.end},${p.tr},${p.te},${p.resp}`)];
+        Utils.download('planificacion_cpu.csv', rows.join('\n'));
+      }
+
+      return { loadPreset, onConfigChange, addProcess, removeProcess, importFile, run, seek, step, togglePlay, stopPlay, setSubView, exportCSV };
+    })();
+
+    /* =========================================================================
+       @module: src/app.js (Orquestador Principal)
+       ========================================================================= */
+    const App = (() => {
+      let activeMod = 'fixed';
+
+      function setModule(mod) {
+        FixedUI.stopPlay(); DynUI.stopPlayTemp(); CpuUI.stopPlay();
+        activeMod = mod;
+        ['fixed', 'dynamic', 'cpu'].forEach(m => document.getElementById(`mod-${m}`).classList.toggle('hidden', m !== mod));
+        Utils.setActiveSeg(['tab-fixed', 'tab-dynamic', 'tab-cpu'], `tab-${mod}`);
+      }
+
+      function toggleTheme() {
+        const isDark = document.documentElement.classList.toggle('dark');
+        document.getElementById('theme-glyph').textContent = isDark ? '☀' : '☾';
+      }
+
+      function exportActiveCSV() {
+        if (activeMod === 'fixed') FixedUI.exportCSV();
+        else if (activeMod === 'dynamic') DynUI.exportCSV();
+        else CpuUI.exportCSV();
+      }
+
+      function init() {
+        // Inicializar estado limpio de los 3 módulos (cargando primero los datos)
+        FixedUI.loadPreset('taller1');
+        FixedUI.setUnit('pct'); FixedUI.setSubView('live'); FixedUI.setTableMode('events');
+
+        DynUI.loadPreset('classic');
+        DynUI.setUnit('pct'); DynUI.setTempSubView('live'); DynUI.setT2SubView('map');
+        DynUI.resetT2();
+        DynUI.setMode('temporal');
+
+        CpuUI.loadPreset('classic');
+        CpuUI.setSubView('gantt');
+
+        setModule('fixed');
+      }
+
+      return { setModule, toggleTheme, exportActiveCSV, init };
+    })();
+
+    window.addEventListener('DOMContentLoaded', App.init);
+  </script>
+</body>
+</html>

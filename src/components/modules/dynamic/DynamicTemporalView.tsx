@@ -1,0 +1,335 @@
+import { useMemo, useState } from 'react';
+import { simulateDynamicTemporal } from '../../../engines/dynamicMemory';
+import { usePlayback } from '../../../hooks/usePlayback';
+import type {
+  DynamicFitAlgo,
+  DynamicTemporalConfig,
+  DynamicTemporalResult,
+  MemoryJobInput,
+} from '../../../types/simulation';
+import { formatDeci } from '../../../utils/colors';
+import { EventNarrator } from '../../common/EventNarrator';
+import { EvolutionChart } from '../../common/EvolutionChart';
+import { MemoryDonut } from '../../common/MemoryDonut';
+import { ResponsiveTable } from '../../common/ResponsiveTable';
+import { TimelineBar } from '../../common/TimelineBar';
+import { KpiStrip, type KpiCardData } from '../../layout/KpiStrip';
+import { DynamicMemoryBar } from './DynamicMemoryBar';
+
+interface DynamicTemporalViewProps {
+  config: DynamicTemporalConfig;
+  jobs: MemoryJobInput[];
+  sim: DynamicTemporalResult;
+  playback: ReturnType<typeof usePlayback>;
+}
+
+type DynamicSubView = 'live' | 'table' | 'compare';
+
+const ALGOS: Array<{ key: DynamicFitAlgo; label: string }> = [
+  { key: 'first', label: 'Primer Ajuste' },
+  { key: 'best', label: 'Mejor Ajuste' },
+  { key: 'worst', label: 'Peor Ajuste' },
+  { key: 'next', label: 'Siguiente Ajuste' },
+];
+
+export function DynamicTemporalView({
+  config,
+  jobs,
+  sim,
+  playback,
+}: DynamicTemporalViewProps) {
+  const [subView, setSubView] = useState<DynamicSubView>('live');
+  const [unit, setUnit] = useState<'pct' | 'kb'>('pct');
+
+  const snap = sim.snapshots[playback.index] ?? sim.snapshots[0];
+
+  const kpis: KpiCardData[] = [
+    {
+      id: 'dt-occ',
+      label: 'Ocupado',
+      main: `${snap.occ}K`,
+      sub: `${snap.occPct.toFixed(1)}%`,
+      accent: 'occ',
+      progressPct: snap.occPct,
+      formulaKey: 'occ',
+    },
+    {
+      id: 'dt-free',
+      label: 'Libre',
+      main: `${snap.freeMem}K`,
+      sub: `${snap.freePct.toFixed(1)}%`,
+      accent: 'free',
+      progressPct: snap.freePct,
+      formulaKey: 'free',
+    },
+    {
+      id: 'dt-fi',
+      label: 'Frag. Interna',
+      main: '0K',
+      sub: '0.0%',
+      accent: 'neutral',
+      progressPct: 0,
+      formulaKey: 'fi',
+    },
+    {
+      id: 'dt-fe',
+      label: 'Frag. Externa',
+      main: `${snap.fe}K`,
+      sub: `${snap.fePct.toFixed(1)}%`,
+      accent: 'fe',
+      progressPct: snap.fePct,
+      formulaKey: 'fe',
+    },
+    {
+      id: 'dt-ret',
+      label: 'Retorno Medio',
+      main: `${sim.avgReturn.toFixed(3)}s`,
+      sub: `${snap.holeCount} hueco(s)`,
+      accent: 'neutral',
+      formulaKey: 'ret',
+    },
+  ];
+
+  const compareSims = useMemo(() => {
+    if (subView !== 'compare') return [];
+    return ALGOS.map((a) => ({
+      ...a,
+      result: simulateDynamicTemporal({ ...config, fitAlgo: a.key, jobsInput: jobs }),
+    }));
+  }, [subView, config, jobs]);
+
+  return (
+    <div className="space-y-4">
+      <KpiStrip items={kpis} columns={5} />
+
+      <TimelineBar
+        index={playback.index}
+        maxIndex={Math.max(0, sim.snapshots.length - 1)}
+        currentLabel={`t=${formatDeci(snap.tDeci)}s`}
+        maxLabel={`${formatDeci(sim.maxDeci)}s`}
+        isPlaying={playback.isPlaying}
+        speed={playback.speed}
+        onStep={playback.step}
+        onTogglePlay={playback.togglePlay}
+        onSeek={playback.seek}
+        onChangeSpeed={playback.setSpeed}
+        subTabs={{
+          ariaLabel: 'Vistas de particiones dinámicas',
+          value: subView,
+          onChange: setSubView,
+          options: [
+            { id: 'live', label: 'En Vivo' },
+            { id: 'table', label: 'Tablas' },
+            { id: 'compare', label: 'Comparar 4' },
+          ],
+        }}
+      />
+
+      <EventNarrator timeLabel={`t=${formatDeci(snap.tDeci)}s`} events={snap.events} />
+
+      {subView === 'live' && (
+        <div className="space-y-4">
+          <div className="bg-surface border border-hairline rounded-2xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+                Mapa Físico Dinámico ({sim.totalMem}K)
+              </h3>
+              <span className="font-mono text-xs text-muted">{snap.note}</span>
+            </div>
+
+            <div className="pt-2">
+              <DynamicMemoryBar
+                blocks={snap.blocks}
+                totalMem={sim.totalMem}
+                nextFitPtr={snap.ptr}
+                showNextFitPtr={config.fitAlgo === 'next'}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs pt-2 border-t border-hairline">
+              <span className="text-[11px] font-bold uppercase text-muted">Cola de Espera:</span>
+              {snap.wait.length ? (
+                snap.wait.map((w) => (
+                  <span
+                    key={w.id}
+                    className={`px-2 py-0.5 rounded-md border font-mono text-[11px] ${
+                      w.blocked
+                        ? 'bg-fe/15 border-fe/40 text-fe font-bold'
+                        : 'bg-subtle border-hairline text-ink'
+                    }`}
+                    title={
+                      w.blocked
+                        ? 'Bloqueado por fragmentación externa: memoria libre total alcanza, pero no hay hueco contiguo suficiente'
+                        : 'Esperando turno o espacio'
+                    }
+                  >
+                    T{w.id} ({w.size}K){w.blocked ? ' ⚠ Bloq.' : ''}
+                  </span>
+                ))
+              ) : (
+                <span className="text-muted">Vacía</span>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            <div className="xl:col-span-4 bg-surface border border-hairline rounded-2xl p-4 flex flex-col justify-between gap-3">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+                Distribución en t={formatDeci(snap.tDeci)}s
+              </h3>
+              <MemoryDonut
+                total={sim.totalMem}
+                occ={snap.occ}
+                fi={0}
+                free={snap.freeMem}
+                showInternalFrag={false}
+              />
+              <div className="text-xs text-muted flex items-center justify-between bg-subtle border border-hairline rounded-xl px-3 py-2 font-mono">
+                <span>Compactaciones:</span>
+                <strong className="text-ink">{sim.compactions}</strong>
+              </div>
+            </div>
+
+            <div className="xl:col-span-8 bg-surface border border-hairline rounded-2xl p-4">
+              <EvolutionChart
+                snapshots={sim.snapshots}
+                totalMem={sim.totalMem}
+                unit={unit}
+                onChangeUnit={setUnit}
+                activeIdx={playback.index}
+                onSelect={playback.seek}
+                showInternalFrag={false}
+                title="Evolución de Ocupación y Fragmentación Externa"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {subView === 'table' && (
+        <div className="bg-surface border border-hairline rounded-2xl p-4 space-y-3">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+            Indicadores por Transición (Cuantitativo y Porcentual)
+          </h3>
+          <ResponsiveTable caption="Indicadores por transición en particiones dinámicas">
+            <thead className="border-b border-hairline text-[10px] font-sans uppercase text-muted">
+              <tr>
+                <th className="py-2 px-2">t (s)</th>
+                <th className="py-2 px-2">Ocupado</th>
+                <th className="py-2 px-2">Libre</th>
+                <th className="py-2 px-2">FI</th>
+                <th className="py-2 px-2 text-fe">Frag. Ext</th>
+                <th className="py-2 px-2">Huecos</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-hairline">
+              {sim.transitions.map((tr) => {
+                const s = tr.snap;
+                return (
+                  <tr key={`${tr.startDeci}-${tr.endDeci}`}>
+                    <th className="py-1.5 px-2 font-semibold text-ink">
+                      {formatDeci(tr.startDeci)}–{formatDeci(tr.endDeci)}
+                    </th>
+                    <td data-label="Ocupado" className="py-1.5 px-2">
+                      {s.occ}K ({s.occPct.toFixed(1)}%)
+                    </td>
+                    <td data-label="Libre" className="py-1.5 px-2">
+                      {s.freeMem}K ({s.freePct.toFixed(1)}%)
+                    </td>
+                    <td data-label="FI" className="py-1.5 px-2 text-muted">
+                      0K (0.0%)
+                    </td>
+                    <td data-label="Frag. Ext" className="py-1.5 px-2 text-fe">
+                      {s.fe}K ({s.fePct.toFixed(1)}%)
+                    </td>
+                    <td data-label="Huecos" className="py-1.5 px-2">
+                      {s.holeCount}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </ResponsiveTable>
+        </div>
+      )}
+
+      {subView === 'compare' && (
+        <div className="space-y-4">
+          <div className="bg-surface border border-hairline rounded-2xl p-4 space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+              Comparador Visual Sincronizado 4-en-1 (t = {formatDeci(snap.tDeci)}s)
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {compareSims.map(({ key, label, result }) => {
+                const s =
+                  result.snapshots[Math.min(playback.index, result.snapshots.length - 1)];
+                const isActive = key === config.fitAlgo;
+                return (
+                  <div
+                    key={key}
+                    className={`rounded-xl border p-3 space-y-2 ${
+                      isActive ? 'border-accent bg-subtle/40' : 'border-hairline bg-canvas/40'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-ink">{label}</span>
+                      <span className="font-mono text-[11px] text-muted">
+                        Oc:{s.occPct.toFixed(0)}% · FE:{s.fe}K · {s.holeCount}h
+                      </span>
+                    </div>
+                    <DynamicMemoryBar
+                      blocks={s.blocks}
+                      totalMem={result.totalMem}
+                      nextFitPtr={s.ptr}
+                      showNextFitPtr={key === 'next'}
+                      heightClass="h-12"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="bg-surface border border-hairline rounded-2xl p-4 space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+              Comparativa Global de 4 Políticas Dinámicas
+            </h3>
+            <ResponsiveTable caption="Comparativa entre Primer, Mejor, Peor y Siguiente Ajuste">
+              <thead className="border-b border-hairline text-[10px] font-sans uppercase text-muted">
+                <tr>
+                  <th className="py-2.5 px-3">Política</th>
+                  <th className="py-2.5 px-3">Retorno Medio</th>
+                  <th className="py-2.5 px-3">Ocupación Media</th>
+                  <th className="py-2.5 px-3 text-fe">Frag. Externa</th>
+                  <th className="py-2.5 px-3">Compactaciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-hairline">
+                {compareSims.map(({ key, label, result }) => (
+                  <tr
+                    key={key}
+                    className={key === config.fitAlgo ? 'bg-subtle/70 font-semibold' : ''}
+                  >
+                    <th className="py-2.5 px-3 font-sans text-ink">{label}</th>
+                    <td data-label="Retorno Medio" className="py-2.5 px-3">
+                      {result.avgReturn.toFixed(3)}s
+                    </td>
+                    <td data-label="Ocupación" className="py-2.5 px-3">
+                      {result.avgOcc.toFixed(1)}K ({result.avgOccPct.toFixed(1)}%)
+                    </td>
+                    <td data-label="Frag. Externa" className="py-2.5 px-3 text-fe">
+                      {result.avgFE.toFixed(1)}K ({result.avgFEPct.toFixed(1)}%)
+                    </td>
+                    <td data-label="Compactaciones" className="py-2.5 px-3">
+                      {result.compactions}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </ResponsiveTable>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

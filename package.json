@@ -1,0 +1,32 @@
+{
+  "name": "so-memory-cpu-studio",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Simulador interactivo de gestión de memoria (particiones fijas y dinámicas) y planificación de CPU",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "vite build",
+    "build:portable": "vite build --mode portable"
+  },
+  "dependencies": {
+    "@oddbird/popover-polyfill": "^0.5.1",
+    "invokers-polyfill": "^0.4.2",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.1.0",
+    "vite-plugin-singlefile": "^2.1.0",
+    "vitest": "^3.0.0"
+  }
+}

@@ -59,7 +59,7 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
             Guía Rápida de Lectura y Atajos
           </h2>
           <p className="text-xs text-muted">
-            Referencia visual para exposición en clase
+            Referencia visual y controles del simulador
           </p>
         </div>
         <button
@@ -113,7 +113,7 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
         <section className="space-y-2.5">
           <h3 className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-muted text-[11px]">
             <Keyboard className="w-3.5 h-3.5" aria-hidden="true" />
-            Atajos de Teclado en Presentación
+            Atajos de Teclado y Controles
           </h3>
           <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
             <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-subtle border border-hairline">
@@ -125,8 +125,12 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
               <kbd className="px-1.5 py-0.5 rounded bg-surface border border-hairline font-bold">← / →</kbd>
             </div>
             <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-subtle border border-hairline">
-              <span className="font-sans text-muted">Ir al inicio / fin</span>
+              <span className="font-sans text-muted">Reiniciar / Terminar</span>
               <kbd className="px-1.5 py-0.5 rounded bg-surface border border-hairline font-bold">Home / End</kbd>
+            </div>
+            <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-subtle border border-hairline">
+              <span className="font-sans text-muted">Velocidad (0.1x – 10x)</span>
+              <span className="font-sans text-[11px] font-semibold text-ink">Botón del reloj</span>
             </div>
             <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-subtle border border-hairline">
               <span className="font-sans text-muted">Modo Presentación</span>

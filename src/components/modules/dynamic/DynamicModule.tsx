@@ -164,6 +164,28 @@ export function DynamicModule({
   };
 
   // Acciones Taller 2
+  const handleRandomizeJobs = () => {
+    const userRam = Math.max(8, totalMem - osSize);
+    const count = 6 + Math.floor(Math.random() * 3);
+    const generated: MemoryJobInput[] = Array.from({ length: count }, (_, i) => ({
+      id: i + 1,
+      size: Math.max(1, Math.round(userRam * (0.1 + Math.random() * 0.25))),
+      durDeci: 2 + Math.floor(Math.random() * 7),
+      arrDeci: Math.floor(Math.random() * 7),
+      priority: 1 + Math.floor(Math.random() * 3),
+    }));
+    setTempPreset(null);
+    setJobs(generated);
+    playback.seek(0);
+    onNotify(`${count} procesos aleatorios generados`);
+  };
+
+  const handleClearJobs = () => {
+    setTempPreset(null);
+    setJobs([{ id: 1, size: 8, durDeci: 4, arrDeci: 0, priority: 1 }]);
+    playback.seek(0);
+    onNotify('Lista reiniciada con 1 proceso');
+  };
   const resetT2 = () => {
     setT2Blocks(fromAllocated(170, TALLER2_INITIAL_ALLOCATED));
     setT2Ptr(0);
@@ -323,7 +345,7 @@ export function DynamicModule({
                       setTempPreset(null);
                       setTotalMem(Math.max(16, parseInt(e.target.value, 10) || 64));
                     }}
-                    className="w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
+                    className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
                   />
                 </label>
                 <label className="block">
@@ -338,7 +360,7 @@ export function DynamicModule({
                       setTempPreset(null);
                       setOsSize(Math.max(0, parseInt(e.target.value, 10) || 0));
                     }}
-                    className="w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
+                    className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
                   />
                 </label>
               </div>
@@ -396,7 +418,7 @@ export function DynamicModule({
                       min={0.1}
                       value={quantumText}
                       onChange={(e) => setQuantumText(e.target.value)}
-                      className="w-14 rounded bg-subtle border border-hairline px-1.5 py-0.5 text-xs font-mono"
+                      className="no-spinner w-14 rounded bg-subtle border border-hairline px-1.5 py-0.5 text-xs font-mono"
                     />
                   </label>
                 )}
@@ -424,6 +446,8 @@ export function DynamicModule({
                   setJobs((prev) => prev.filter((j) => j.id !== id));
                 }}
                 onOpenImport={() => setImportOpen(true)}
+                onRandomize={handleRandomizeJobs}
+                onClear={handleClearJobs}
               />
             </div>
           ) : (
@@ -522,8 +546,8 @@ export function DynamicModule({
                     value={t2Size}
                     onChange={(e) => setT2Size(e.target.value)}
                     aria-label="Tamaño en K"
-                    className="col-span-4 rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs font-mono"
-                  />
+                    className="no-spinner col-span-4 rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs font-mono"
+                   />
                   <button
                     type="submit"
                     className="col-span-4 rounded-lg bg-accent text-white text-xs font-bold"

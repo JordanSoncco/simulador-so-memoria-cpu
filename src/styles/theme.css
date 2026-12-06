@@ -111,6 +111,18 @@
   scrollbar-width: thin;
 }
 
+/* Number inputs sin flechas nativas (evita recortar dígitos en columnas estrechas) */
+input[type="number"].no-spinner {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input[type="number"].no-spinner::-webkit-outer-spin-button,
+input[type="number"].no-spinner::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 /* Scrollbar customization + legacy WebKit fallback */
 .studio-scroll {
   scrollbar-color: var(--sb-thumb) var(--sb-track);

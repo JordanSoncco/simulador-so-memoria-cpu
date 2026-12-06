@@ -87,6 +87,25 @@ export function CpuModule({
     onNotify(`Carga CPU "${k === 'classic' ? '5P' : k === 'p15' ? '15P' : '25P'}" aplicada`);
   };
 
+  const handleRandomizeProcs = () => {
+    const count = 6 + Math.floor(Math.random() * 3);
+    const generated: CpuProcessInput[] = Array.from({ length: count }, (_, i) => ({
+      id: `P${i + 1}`,
+      arrival: Math.floor(Math.random() * 7),
+      burst: 2 + Math.floor(Math.random() * 8),
+      priority: 1 + Math.floor(Math.random() * 4),
+    }));
+    setPresetKey(null);
+    setProcs(generated);
+    onNotify(`${count} procesos aleatorios generados`);
+  };
+
+  const handleClearProcs = () => {
+    setPresetKey(null);
+    setProcs([{ id: 'P1', arrival: 0, burst: 4, priority: 1 }]);
+    onNotify('Lista reiniciada con 1 proceso');
+  };
+
   const handleImportText = (raw: string) => {
     const rows = parseImportRows(raw);
     const parsed: CpuProcessInput[] = rows.map(({ cols }, i) => ({
@@ -227,7 +246,7 @@ export function CpuModule({
                   min={1}
                   value={quantum}
                   onChange={(e) => setQuantum(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                  className="w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
+                  className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
                 />
               </label>
             )}
@@ -271,6 +290,8 @@ export function CpuModule({
               setProcs((prev) => prev.filter((p) => p.id !== id));
             }}
             onOpenImport={() => setImportOpen(true)}
+            onRandomize={handleRandomizeProcs}
+            onClear={handleClearProcs}
           />
         </aside>
       )}

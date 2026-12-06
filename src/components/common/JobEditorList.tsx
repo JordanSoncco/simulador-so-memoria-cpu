@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Trash2, Upload } from 'lucide-react';
+import { Eraser, Plus, Shuffle, Trash2, Upload } from 'lucide-react';
 import type { CpuProcessInput, MemoryJobInput } from '../../types/simulation';
 import { formatDeci, getProcessColor } from '../../utils/colors';
 
@@ -11,6 +11,8 @@ interface MemoryEditorProps {
   onAddJob: (job: Omit<MemoryJobInput, 'id'>) => void;
   onRemoveJob: (id: number) => void;
   onOpenImport?: () => void;
+  onRandomize?: () => void;
+  onClear?: () => void;
 }
 
 interface CpuEditorProps {
@@ -20,6 +22,8 @@ interface CpuEditorProps {
   onAddProcess: (proc: Omit<CpuProcessInput, 'id'>) => void;
   onRemoveProcess: (id: string) => void;
   onOpenImport?: () => void;
+  onRandomize?: () => void;
+  onClear?: () => void;
 }
 
 type JobEditorListProps = MemoryEditorProps | CpuEditorProps;
@@ -58,16 +62,40 @@ export function JobEditorList(props: JobEditorListProps) {
         <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
           {props.mode === 'memory' ? 'Trabajos' : 'Procesos'} ({count})
         </span>
-        {props.onOpenImport && (
-          <button
-            type="button"
-            onClick={props.onOpenImport}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
-          >
-            <Upload className="w-3 h-3" aria-hidden="true" />
-            Importar .txt/.csv
-          </button>
-        )}
+        <div className="flex items-center gap-2.5 flex-wrap justify-end">
+          {props.onRandomize && (
+            <button
+              type="button"
+              onClick={props.onRandomize}
+              title="Generar un escenario aleatorio"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
+            >
+              <Shuffle className="w-3 h-3" aria-hidden="true" />
+              Aleatorio
+            </button>
+          )}
+          {props.onClear && (
+            <button
+              type="button"
+              onClick={props.onClear}
+              title="Vaciar la lista (queda 1 elemento)"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted hover:text-fi hover:underline"
+            >
+              <Eraser className="w-3 h-3" aria-hidden="true" />
+              Vaciar
+            </button>
+          )}
+          {props.onOpenImport && (
+            <button
+              type="button"
+              onClick={props.onOpenImport}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
+            >
+              <Upload className="w-3 h-3" aria-hidden="true" />
+              Importar .txt/.csv
+            </button>
+          )}
+        </div>
       </div>
 
       <p className="text-[11px] text-muted leading-snug">
@@ -113,7 +141,7 @@ export function JobEditorList(props: JobEditorListProps) {
                   </div>
 
                   {isEditing && (
-                    <div className="mt-2 pt-2 border-t border-hairline grid grid-cols-4 gap-1.5 font-mono">
+                    <div className="mt-2 pt-2 border-t border-hairline grid grid-cols-2 gap-2 font-mono">
                       <label className="block">
                         <span className="block text-[9px] font-sans uppercase text-muted">Mem (K)</span>
                         <input
@@ -125,7 +153,7 @@ export function JobEditorList(props: JobEditorListProps) {
                               size: Math.max(1, parseInt(e.target.value, 10) || 1),
                             })
                           }
-                          className="w-full rounded bg-surface border border-hairline px-1.5 py-1 text-[11px]"
+                          className="no-spinner w-full rounded bg-surface border border-hairline px-2 py-1 text-[11px]"
                         />
                       </label>
                       <label className="block">
@@ -140,7 +168,7 @@ export function JobEditorList(props: JobEditorListProps) {
                               durDeci: Math.max(1, Math.round((parseFloat(e.target.value) || 0.1) * 10)),
                             })
                           }
-                          className="w-full rounded bg-surface border border-hairline px-1.5 py-1 text-[11px]"
+                          className="no-spinner w-full rounded bg-surface border border-hairline px-2 py-1 text-[11px]"
                         />
                       </label>
                       <label className="block">
@@ -155,7 +183,7 @@ export function JobEditorList(props: JobEditorListProps) {
                               arrDeci: Math.max(0, Math.round((parseFloat(e.target.value) || 0) * 10)),
                             })
                           }
-                          className="w-full rounded bg-surface border border-hairline px-1.5 py-1 text-[11px]"
+                          className="no-spinner w-full rounded bg-surface border border-hairline px-2 py-1 text-[11px]"
                         />
                       </label>
                       <label className="block">
@@ -169,7 +197,7 @@ export function JobEditorList(props: JobEditorListProps) {
                               priority: Math.max(1, parseInt(e.target.value, 10) || 1),
                             })
                           }
-                          className="w-full rounded bg-surface border border-hairline px-1.5 py-1 text-[11px]"
+                          className="no-spinner w-full rounded bg-surface border border-hairline px-2 py-1 text-[11px]"
                         />
                       </label>
                     </div>
@@ -220,7 +248,7 @@ export function JobEditorList(props: JobEditorListProps) {
                               arrival: Math.max(0, parseInt(e.target.value, 10) || 0),
                             })
                           }
-                          className="w-full rounded bg-surface border border-hairline px-1.5 py-1 text-[11px]"
+                          className="no-spinner w-full rounded bg-surface border border-hairline px-2 py-1 text-[11px]"
                         />
                       </label>
                       <label className="block">
@@ -234,7 +262,7 @@ export function JobEditorList(props: JobEditorListProps) {
                               burst: Math.max(1, parseInt(e.target.value, 10) || 1),
                             })
                           }
-                          className="w-full rounded bg-surface border border-hairline px-1.5 py-1 text-[11px]"
+                          className="no-spinner w-full rounded bg-surface border border-hairline px-2 py-1 text-[11px]"
                         />
                       </label>
                       <label className="block">
@@ -248,7 +276,7 @@ export function JobEditorList(props: JobEditorListProps) {
                               priority: Math.max(1, parseInt(e.target.value, 10) || 1),
                             })
                           }
-                          className="w-full rounded bg-surface border border-hairline px-1.5 py-1 text-[11px]"
+                          className="no-spinner w-full rounded bg-surface border border-hairline px-2 py-1 text-[11px]"
                         />
                       </label>
                     </div>
@@ -258,94 +286,101 @@ export function JobEditorList(props: JobEditorListProps) {
             })}
       </div>
 
-      {/* Formulario compacto de alta */}
-      <form onSubmit={handleAdd} className="grid grid-cols-12 gap-1.5 items-end pt-1">
+      {/* Formulario de alta en 2 filas limpias */}
+      <form onSubmit={handleAdd} className="space-y-2 pt-1">
         {props.mode === 'memory' ? (
-          <>
-            <label className="col-span-3">
-              <span className="block text-[9px] font-semibold uppercase text-muted mb-0.5">Mem K</span>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Mem (K)</span>
               <input
                 type="number"
+                inputMode="numeric"
                 min={1}
                 value={newSize}
                 onChange={(e) => setNewSize(e.target.value)}
-                className="w-full rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs font-mono"
+                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
               />
             </label>
-            <label className="col-span-3">
-              <span className="block text-[9px] font-semibold uppercase text-muted mb-0.5">Est s</span>
+            <label className="block">
+              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Estancia (s)</span>
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.1"
                 min={0.1}
                 value={newDur}
                 onChange={(e) => setNewDur(e.target.value)}
-                className="w-full rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs font-mono"
+                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
               />
             </label>
-            <label className="col-span-2">
-              <span className="block text-[9px] font-semibold uppercase text-muted mb-0.5">TL</span>
+            <label className="block">
+              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Llegada (s)</span>
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.1"
                 min={0}
                 value={newArr}
                 onChange={(e) => setNewArr(e.target.value)}
-                className="w-full rounded-lg bg-subtle border border-hairline px-1.5 py-1.5 text-xs font-mono"
+                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
               />
             </label>
-            <label className="col-span-2">
-              <span className="block text-[9px] font-semibold uppercase text-muted mb-0.5">Prio</span>
+            <label className="block">
+              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Prioridad</span>
               <input
                 type="number"
+                inputMode="numeric"
                 min={1}
                 value={newPrio}
                 onChange={(e) => setNewPrio(e.target.value)}
-                className="w-full rounded-lg bg-subtle border border-hairline px-1.5 py-1.5 text-xs font-mono"
+                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
               />
             </label>
-          </>
+          </div>
         ) : (
-          <>
-            <label className="col-span-3">
-              <span className="block text-[9px] font-semibold uppercase text-muted mb-0.5">Llegada</span>
+          <div className="grid grid-cols-3 gap-2">
+            <label className="block">
+              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Llegada</span>
               <input
                 type="number"
+                inputMode="numeric"
                 min={0}
                 value={newCpuArr}
                 onChange={(e) => setNewCpuArr(e.target.value)}
-                className="w-full rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs font-mono"
+                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
               />
             </label>
-            <label className="col-span-3">
-              <span className="block text-[9px] font-semibold uppercase text-muted mb-0.5">Ráfaga</span>
+            <label className="block">
+              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Ráfaga</span>
               <input
                 type="number"
+                inputMode="numeric"
                 min={1}
                 value={newBurst}
                 onChange={(e) => setNewBurst(e.target.value)}
-                className="w-full rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs font-mono"
+                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
               />
             </label>
-            <label className="col-span-3">
-              <span className="block text-[9px] font-semibold uppercase text-muted mb-0.5">Prio</span>
+            <label className="block">
+              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Prioridad</span>
               <input
                 type="number"
+                inputMode="numeric"
                 min={1}
                 value={newPrio}
                 onChange={(e) => setNewPrio(e.target.value)}
-                className="w-full rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs font-mono"
+                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
               />
             </label>
-          </>
+          </div>
         )}
 
         <button
           type="submit"
-          className={`${props.mode === 'memory' ? 'col-span-2' : 'col-span-3'} h-[30px] rounded-lg bg-accent text-white text-xs font-bold inline-flex items-center justify-center gap-0.5 hover:opacity-95 transition-opacity`}
-          title="Agregar a la lista"
+          className="w-full h-8 rounded-lg bg-accent text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95 transition-opacity"
         >
           <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+          {props.mode === 'memory' ? 'Agregar trabajo' : 'Agregar proceso'}
         </button>
       </form>
     </div>

@@ -22,6 +22,7 @@ import { KpiStrip, type KpiCardData } from '../../layout/KpiStrip';
 import { FixedCompareView } from './FixedCompareView';
 import { FixedGantt } from './FixedGantt';
 import { FixedMemoryMap } from './FixedMemoryMap';
+import { FixedPartitionEditor } from './FixedPartitionEditor';
 
 interface FixedModuleProps {
   active: boolean;
@@ -41,7 +42,7 @@ export function FixedModule({
   const initial = FIXED_PRESETS.taller1;
   const [activePreset, setActivePreset] = useState<'taller1' | 'fixedRR' | 'fixed15' | null>('taller1');
   const [osSize, setOsSize] = useState(initial.osSize);
-  const [partsText, setPartsText] = useState(initial.partSizes.join(', '));
+  const [partSizes, setPartSizes] = useState<number[]>(() => [...initial.partSizes]);
   const [fitAlgo, setFitAlgo] = useState<FixedFitAlgo>(initial.fitAlgo);
   const [schedPolicy, setSchedPolicy] = useState<MemSchedPolicy>(initial.schedPolicy);
   const [queueMode, setQueueMode] = useState<FixedQueueMode>(initial.queueMode);
@@ -54,19 +55,15 @@ export function FixedModule({
   const [importOpen, setImportOpen] = useState(false);
 
   const config: FixedConfig = useMemo(() => {
-    const parsedParts = partsText
-      .split(',')
-      .map((s) => parseInt(s.trim(), 10))
-      .filter((n) => !Number.isNaN(n) && n > 0);
     return {
       osSize: Math.max(0, osSize),
-      partSizes: parsedParts.length ? parsedParts : [4, 10, 16],
+      partSizes: partSizes.length ? partSizes : [4, 10, 16],
       fitAlgo,
       schedPolicy,
       queueMode,
       quantumDeci: Math.max(1, Math.round((parseFloat(quantumText) || 0.3) * 10)),
     };
-  }, [osSize, partsText, fitAlgo, schedPolicy, queueMode, quantumText]);
+  }, [osSize, partSizes, fitAlgo, schedPolicy, queueMode, quantumText]);
 
   const sim = useMemo(
     () => simulateFixedMemory({ ...config, jobsInput: jobs }),
@@ -111,7 +108,7 @@ export function FixedModule({
     const p = FIXED_PRESETS[key];
     setActivePreset(key);
     setOsSize(p.osSize);
-    setPartsText(p.partSizes.join(', '));
+    setPartSizes([...p.partSizes]);
     setFitAlgo(p.fitAlgo);
     setSchedPolicy(p.schedPolicy);
     setQueueMode(p.queueMode);
@@ -142,6 +139,29 @@ export function FixedModule({
     }
     setActivePreset(null);
     setJobs((prev) => prev.filter((j) => j.id !== id));
+  };
+
+  const handleRandomizeJobs = () => {
+    const maxPart = Math.max(2, ...partSizes);
+    const count = 6 + Math.floor(Math.random() * 3);
+    const generated: MemoryJobInput[] = Array.from({ length: count }, (_, i) => ({
+      id: i + 1,
+      size: 2 + Math.floor(Math.random() * (maxPart - 1)),
+      durDeci: 2 + Math.floor(Math.random() * 7),
+      arrDeci: Math.floor(Math.random() * 7),
+      priority: 1 + Math.floor(Math.random() * 3),
+    }));
+    setActivePreset(null);
+    setJobs(generated);
+    playback.seek(0);
+    onNotify(`${count} trabajos aleatorios generados`);
+  };
+
+  const handleClearJobs = () => {
+    setActivePreset(null);
+    setJobs([{ id: 1, size: 4, durDeci: 3, arrDeci: 0, priority: 1 }]);
+    playback.seek(0);
+    onNotify('Lista reiniciada con 1 trabajo');
   };
 
   const handleImportText = (raw: string) => {
@@ -252,38 +272,32 @@ export function FixedModule({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            <label className="block">
-              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">
-                S.O. (K)
-              </span>
-              <input
-                type="number"
-                min={0}
-                value={osSize}
-                onChange={(e) => {
-                  setActivePreset(null);
-                  setOsSize(Math.max(0, parseInt(e.target.value, 10) || 0));
-                }}
-                className="w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
-              />
-            </label>
-            <label className="col-span-2 block">
-              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">
-                Particiones (K)
-              </span>
-              <input
-                type="text"
-                value={partsText}
-                onChange={(e) => {
-                  setActivePreset(null);
-                  setPartsText(e.target.value);
-                }}
-                placeholder="4, 10, 16"
-                className="w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
-              />
-            </label>
-          </div>
+          <label className="block">
+            <span className="block text-[10px] font-semibold uppercase text-muted mb-1">
+              S.O. (K)
+            </span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              value={osSize}
+              onChange={(e) => {
+                setActivePreset(null);
+                setOsSize(Math.max(0, parseInt(e.target.value, 10) || 0));
+              }}
+              className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
+            />
+          </label>
+
+          <FixedPartitionEditor
+            osSize={osSize}
+            partSizes={partSizes}
+            onChange={(next) => {
+              setActivePreset(null);
+              setPartSizes(next);
+            }}
+            onNotify={onNotify}
+          />
 
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
@@ -343,7 +357,7 @@ export function FixedModule({
                   min={0.1}
                   value={quantumText}
                   onChange={(e) => setQuantumText(e.target.value)}
-                  className="w-full rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs font-mono"
+                  className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs font-mono"
                 />
               </label>
             )}
@@ -357,6 +371,8 @@ export function FixedModule({
             onAddJob={handleAddJob}
             onRemoveJob={handleRemoveJob}
             onOpenImport={() => setImportOpen(true)}
+            onRandomize={handleRandomizeJobs}
+            onClear={handleClearJobs}
           />
         </aside>
       )}

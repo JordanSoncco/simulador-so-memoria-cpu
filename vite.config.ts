@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
   const isPortable = mode === 'portable';
 
   return {
+    base: process.env.GITHUB_ACTIONS ? '/simulador-so-memoria-cpu/' : './',
     plugins: [
       react(),
       tailwindcss(),

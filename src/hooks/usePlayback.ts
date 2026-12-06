@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export type PlaybackSpeed = 0.5 | 1 | 2;
+export type PlaybackSpeed = number;
+
+export const MIN_SPEED = 0.1;
+export const MAX_SPEED = 10;
 
 interface UsePlaybackOptions {
   maxIndex: number;
@@ -27,7 +30,12 @@ export function usePlayback({
   const safeMax = Math.max(0, maxIndex);
   const [index, setIndex] = useState(() => Math.min(initialIndex, safeMax));
   const [isPlaying, setIsPlaying] = useState(false);
-  const [speed, setSpeed] = useState<PlaybackSpeed>(1);
+  const [speed, setSpeedState] = useState<PlaybackSpeed>(1);
+
+  const setSpeed = useCallback((next: number) => {
+    const clamped = Math.max(MIN_SPEED, Math.min(MAX_SPEED, next));
+    setSpeedState(Math.round(clamped * 100) / 100);
+  }, []);
 
   useEffect(() => {
     setIndex((prev) => Math.max(0, Math.min(prev, safeMax)));
@@ -64,7 +72,7 @@ export function usePlayback({
 
   useEffect(() => {
     if (!isPlaying) return;
-    const ms = Math.round(baseIntervalMs / speed);
+    const ms = Math.max(40, Math.round(baseIntervalMs / speed));
     const id = window.setInterval(() => {
       setIndex((prev) => {
         if (prev >= safeMax) {

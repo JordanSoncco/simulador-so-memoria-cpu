@@ -1,70 +1,103 @@
-# SO Memory & CPU Studio — Simulador de Sistemas Operativos
+<div align="center">
 
-Aplicación web interactiva para simular **gestión de memoria (particiones fijas y dinámicas)** y **planificación de procesos de CPU**, diseñada para presentaciones en clase y entregas académicas.
+# SO Memory & CPU Studio
+
+**Simulador interactivo de gestión de memoria y planificación de CPU para Sistemas Operativos.**
+Visualiza paso a paso cómo se asignan procesos en memoria y cómo la CPU los planifica.
+
+[![Demo en vivo](https://img.shields.io/badge/Demo-en%20vivo-1d4ed8?style=for-the-badge&logo=githubpages&logoColor=white)](https://jordansoncco.github.io/simulador-so-memoria-cpu/)
+
+![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-6-646cff?logo=vite&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06b6d4?logo=tailwindcss&logoColor=white)
+![Vitest](https://img.shields.io/badge/Tested_with-Vitest-6e9f18?logo=vitest&logoColor=white)
+
+</div>
 
 ---
 
-## Cumplimiento del Enunciado
+## ¿Qué es?
 
-1. **Políticas de planificación de procesos:** `FCFS`, `SJF`, `SRTF`, `Round Robin`, `Prioridad (NP / Apropiativo)` y `HRRN` (integradas en los simuladores de memoria y en el laboratorio de CPU).
-2. **Políticas de gestión de memoria:** **Mejor Ajuste** (*Best Fit*), **Peor Ajuste** (*Worst Fit*), **Primer Ajuste** (*First Fit*) y **Siguiente Ajuste** (*Next Fit* en dinámicas).
-3. **Particiones fijas y dinámicas:**
-   - **Particiones Fijas:** Incluye los presets de clase (*Taller 1*, *Round Robin*, *15 Procesos*), colas por partición o cola única, diagrama Gantt por partición y comparador visual sincronizado de los 3 algoritmos.
-   - **Particiones Dinámicas:** Modo **Temporal** (con fusión de huecos, detección de fragmentación externa y auto-compactación opcional) + modo **Taller 2 (170K)** interactivo con liberación de bloques al clic, puntero visual de Siguiente Ajuste y compactación manual.
-4. **Gráficas e indicadores en cada instante $t$:** Ocupado, Libre, Fragmentación Interna (FI) y Fragmentación Externa (FE) expresados simultáneamente en forma **cuantitativa (`K`) y porcentual (`%`)**, con narrador de eventos paso a paso y popovers `?` con las fórmulas.
+**SO Memory & CPU Studio** es una aplicación web que permite experimentar con los algoritmos clásicos de Sistemas Operativos de forma visual e interactiva. Puedes cargar escenarios de ejemplo o crear los tuyos, reproducir la simulación a la velocidad que prefieras y comparar algoritmos lado a lado.
 
----
+> Funciona 100 % en el navegador: sin backend, sin cuentas y sin instalar nada para usar la [demo en vivo](https://jordansoncco.github.io/simulador-so-memoria-cpu/).
 
-## Comandos Principales
+## Módulos y algoritmos
 
-```powershell
-npm install           # Instala dependencias (solo la primera vez)
-npm run dev           # Inicia el servidor local de desarrollo (Vite)
-npm test              # Ejecuta las pruebas unitarias (Vitest)
-npm run typecheck     # Verifica el tipado estricto de TypeScript
-npm run build         # Genera la versión web estándar en dist/
-npm run build:portable # Genera UN SOLO archivo offline en dist-portable/index.html (ideal Moodle)
+| Módulo | Qué simula | Algoritmos y políticas |
+| --- | --- | --- |
+| **Particiones fijas** | Memoria dividida en particiones de tamaño fijo, con fragmentación interna y externa | Mejor, Primer y Peor Ajuste · FCFS, SJF, Prioridad y Round Robin · cola única o por partición |
+| **Particiones dinámicas** | Memoria con huecos de tamaño variable, fusión de huecos y compactación | Primer, Mejor, Peor y Siguiente Ajuste · auto-compactación · modo interactivo con liberación de bloques |
+| **Planificación de CPU** | Diagrama de Gantt y métricas por proceso | FCFS, SJF, SRTF, Round Robin, Prioridad (apropiativa y no apropiativa) y HRRN |
+
+## Características
+
+- **Reproducción a tu ritmo:** velocidad continua de `0.1x` a `10x`, paso a paso, y botones para **Reiniciar** o **Terminar** la simulación al instante.
+- **Indicadores en cada instante:** memoria ocupada, libre, fragmentación interna y externa, en **K** y en **%**, con explicaciones de las fórmulas.
+- **Comparadores sincronizados:** observa varios algoritmos al mismo tiempo sobre el mismo escenario.
+- **Editores amigables:** edita trabajos y particiones con formularios validados, genera escenarios **aleatorios** o impórtalos desde `.txt` / `.csv`.
+- **Narrador de eventos:** muestra qué ocurre en cada instante sin mover el resto de la interfaz.
+- **Exportación:** descarga los resultados en **CSV** o imprímelos como **PDF**.
+- **Accesible y adaptable:** tema claro, oscuro o del sistema, atajos de teclado y diseño responsive.
+- **Versión portable:** genera un único archivo HTML que funciona sin conexión.
+
+## Atajos de teclado
+
+| Tecla | Acción |
+| --- | --- |
+| `Espacio` | Reproducir / pausar |
+| `←` / `→` | Paso anterior / siguiente |
+| `Home` / `End` | Reiniciar / terminar |
+| `F` | Modo presentación |
+
+## Inicio rápido
+
+Requiere [Node.js](https://nodejs.org/) 20 o superior.
+
+```bash
+git clone https://github.com/JordanSoncco/simulador-so-memoria-cpu.git
+cd simulador-so-memoria-cpu
+npm install
+npm run dev
 ```
 
-> **Entrega en Moodle:** Tras ejecutar `npm run build:portable`, puedes subir directamente `dist-portable/index.html` (pesa menos de 1 MB y funciona con doble clic sin servidor ni conexión a internet). El archivo original se conserva respaldado en `legacy/`.
+### Scripts disponibles
 
----
+| Comando | Descripción |
+| --- | --- |
+| `npm run dev` | Servidor de desarrollo con recarga en caliente |
+| `npm test` | Pruebas unitarias de los motores (Vitest) |
+| `npm run typecheck` | Verificación de tipos con TypeScript |
+| `npm run build` | Compilación de producción en `dist/` |
+| `npm run build:portable` | Archivo único offline en `dist-portable/index.html` |
 
-## Arquitectura del Código (Fácil de Explicar)
+## Arquitectura
 
-El proyecto separa estrictamente la **lógica matemática de Sistemas Operativos** de la **interfaz visual React**:
+La lógica de Sistemas Operativos está separada de la interfaz: los motores son funciones puras, fáciles de probar y de reutilizar.
 
 ```text
 src/
-├── types/simulation.ts        # Contratos TypeScript de trabajos, bloques, snapshots y métricas
-├── data/presets.ts            # Escenarios de clase (Taller 1, Taller 2 170K, CPU) y fórmulas didácticas
-├── engines/                   # Lógica 100 % pura sin dependencias de UI
-│   ├── fixedMemory.ts         # Motor de particiones fijas + eventos por instante
-│   ├── dynamicMemory.ts       # Primitivas allocate / coalesce / compact + motor temporal
-│   ├── cpuScheduler.ts        # Motor de planificación de CPU (7 políticas)
-│   └── __tests__/             # Pruebas automatizadas que garantizan exactitud matemática
-├── hooks/
-│   ├── usePlayback.ts         # Reproducción Play/Pausa, velocidad (0.5x/1x/2x) y atajos de teclado
-│   └── useToast.ts            # Notificaciones no intrusivas accesibles
-├── utils/
-│   ├── colors.ts              # Paleta semántica y formateadores (K, %, décimas)
-│   ├── csv.ts                 # Importación .txt/.csv y exportación UTF-8 para Excel
-│   ├── theme.ts               # Tema Claro / Oscuro / Sistema sin parpadeos
-│   └── topLayer.ts            # Cierre suave y accesibilidad de modales nativos
-└── components/
-    ├── layout/                # Header (Modo Presentación, tema, guía) y KpiStrip con popovers ?
-    ├── common/                # TimelineBar, EventNarrator, EvolutionChart, MemoryDonut, JobEditorList, ImportDialog
-    └── modules/
-        ├── fixed/             # Particiones Fijas + Comparador visual 3-en-1
-        ├── dynamic/           # Particiones Dinámicas Temporal + Comparador 4-en-1 + Taller 2 (170K)
-        └── cpu/               # Planificación de CPU + Diagrama de Gantt interactivo
+├── engines/         # Lógica pura (sin UI): memoria fija, memoria dinámica y planificador de CPU
+│   └── __tests__/   # Pruebas automatizadas de los algoritmos
+├── components/
+│   ├── common/      # Barra de tiempo, narrador, gráficas, editor de trabajos, diálogos
+│   ├── layout/      # Cabecera e indicadores (KPIs)
+│   └── modules/     # Vistas de particiones fijas, dinámicas y CPU
+├── hooks/           # Reproducción (velocidad, atajos) y notificaciones
+├── data/            # Escenarios de ejemplo y fórmulas didácticas
+├── utils/           # Colores, CSV, tema y utilidades de UI
+└── types/           # Contratos TypeScript compartidos
 ```
+
+## Tecnologías
+
+React 19 · TypeScript · Vite · Tailwind CSS 4 · Vitest · Lucide Icons
 
 ---
 
-## Guion Rápido de Exposición (3 Minutos)
+<div align="center">
 
-1. **Particiones Fijas (`Taller 1`):** Muestra `t=0.0` (Ocupado `36K / 90.0%`, FI `4K / 10.0%`), avanza con `→` hasta `t=0.4` para señalar la aparición de **Fragmentación Externa (`4K`)** en el narrador, y abre **Comparar 3** para ver Mejor vs Primer vs Peor Ajuste lado a lado.
-2. **Particiones Dinámicas (`Frag. Externa`):** En **Temporal**, avanza hasta ver el aviso ámbar de bloqueo (`⚠ Bloq.`), luego marca **Auto-compactar** para demostrar cómo desaparece el bloqueo. Cambia a **Taller 2 (170K)** y presiona **Ubicar P1+P2** y **Comparar 4**.
-3. **Planificación CPU (`5P`):** Alterna entre `FCFS`, `SRTF` y `RR` y abre **Comparar 7** para destacar el mejor Retorno Medio.
-4. **Tip al proyectar:** Presiona `F` (o el botón **Presentación**) para ocultar el panel lateral y ampliar las gráficas. Atajos: `Espacio` (Play/Pausa), `← / →` (paso anterior/siguiente).
+Hecho por [Jordan Soncco](https://github.com/JordanSoncco)
+
+</div>

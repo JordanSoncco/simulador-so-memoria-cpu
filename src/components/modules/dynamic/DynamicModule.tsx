@@ -153,7 +153,6 @@ export function DynamicModule({
       size: Math.max(1, parseInt(cols[1] ?? cols[0], 10) || 8),
       durDeci: Math.max(1, Math.round((parseFloat(cols[2] ?? '0.4') || 0.4) * 10)),
       arrDeci: Math.max(0, Math.round((parseFloat(cols[3] ?? '0') || 0) * 10)),
-      priority: Math.max(1, parseInt(cols[4] ?? '2', 10) || 2),
     }));
     if (parsed.length) {
       setTempPreset(null);
@@ -172,7 +171,6 @@ export function DynamicModule({
       size: Math.max(1, Math.round(userRam * (0.1 + Math.random() * 0.25))),
       durDeci: 2 + Math.floor(Math.random() * 7),
       arrDeci: Math.floor(Math.random() * 7),
-      priority: 1 + Math.floor(Math.random() * 3),
     }));
     setTempPreset(null);
     setJobs(generated);
@@ -182,7 +180,7 @@ export function DynamicModule({
 
   const handleClearJobs = () => {
     setTempPreset(null);
-    setJobs([{ id: 1, size: 8, durDeci: 4, arrDeci: 0, priority: 1 }]);
+    setJobs([{ id: 1, size: 8, durDeci: 4, arrDeci: 0 }]);
     playback.seek(0);
     onNotify('Lista reiniciada con 1 proceso');
   };
@@ -392,7 +390,7 @@ export function DynamicModule({
                   >
                     <option value="FCFS">FCFS</option>
                     <option value="SJF">SJF</option>
-                    <option value="PRIO">Prioridad</option>
+                    <option value="SRTF">SRTF</option>
                     <option value="RR">Round Robin</option>
                   </select>
                 </label>

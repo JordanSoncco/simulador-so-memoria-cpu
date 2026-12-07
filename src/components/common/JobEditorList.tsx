@@ -37,18 +37,16 @@ export function JobEditorList(props: JobEditorListProps) {
   const [newArr, setNewArr] = useState('0.0');
   const [newBurst, setNewBurst] = useState('4');
   const [newCpuArr, setNewCpuArr] = useState('0');
-  const [newPrio, setNewPrio] = useState('2');
 
   const count = props.mode === 'memory' ? props.jobs.length : props.processes.length;
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (props.mode === 'memory') {
-      const prio = Math.max(1, parseInt(newPrio, 10) || 2);
       const size = Math.max(1, parseInt(newSize, 10) || 4);
       const durDeci = Math.max(1, Math.round((parseFloat(newDur) || 0.3) * 10));
       const arrDeci = Math.max(0, Math.round((parseFloat(newArr) || 0) * 10));
-      props.onAddJob({ size, durDeci, arrDeci, priority: prio });
+      props.onAddJob({ size, durDeci, arrDeci });
     } else {
       const arrival = Math.max(0, parseInt(newCpuArr, 10) || 0);
       const burst = Math.max(1, parseInt(newBurst, 10) || 3);
@@ -100,7 +98,7 @@ export function JobEditorList(props: JobEditorListProps) {
 
       <p className="text-[11px] text-muted leading-snug">
         {props.mode === 'memory'
-          ? 'Haz clic en cualquier fila para editar tamaño, duración, llegada o prioridad.'
+          ? 'Haz clic en cualquier fila para editar tamaño, estancia o llegada.'
           : 'Haz clic en cualquier fila para editar T.LL (llegada) o T.S. (servicio).'}
       </p>
 
@@ -124,7 +122,7 @@ export function JobEditorList(props: JobEditorListProps) {
                       />
                       <span className="font-bold text-ink">T{j.id}</span>
                       <span className="text-muted truncate">
-                        {j.size}K · {formatDeci(j.durDeci)}s · TL:{formatDeci(j.arrDeci)} · P{j.priority}
+                        {j.size}K · {formatDeci(j.durDeci)}s · TL:{formatDeci(j.arrDeci)}
                       </span>
                       {rejected && (
                         <span className="text-[10px] font-sans font-semibold text-fi shrink-0">
@@ -143,7 +141,7 @@ export function JobEditorList(props: JobEditorListProps) {
                   </div>
 
                   {isEditing && (
-                    <div className="mt-2 pt-2 border-t border-hairline grid grid-cols-2 gap-2 font-mono">
+                    <div className="mt-2 pt-2 border-t border-hairline grid grid-cols-3 gap-1.5 font-mono">
                       <label className="block">
                         <span className="block text-[9px] font-sans uppercase text-muted">Mem (K)</span>
                         <input
@@ -183,20 +181,6 @@ export function JobEditorList(props: JobEditorListProps) {
                           onChange={(e) =>
                             props.onUpdateJob(j.id, {
                               arrDeci: Math.max(0, Math.round((parseFloat(e.target.value) || 0) * 10)),
-                            })
-                          }
-                          className="no-spinner w-full rounded bg-surface border border-hairline px-2 py-1 text-[11px]"
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="block text-[9px] font-sans uppercase text-muted">Prio</span>
-                        <input
-                          type="number"
-                          min={1}
-                          value={j.priority}
-                          onChange={(e) =>
-                            props.onUpdateJob(j.id, {
-                              priority: Math.max(1, parseInt(e.target.value, 10) || 1),
                             })
                           }
                           className="no-spinner w-full rounded bg-surface border border-hairline px-2 py-1 text-[11px]"
@@ -274,10 +258,10 @@ export function JobEditorList(props: JobEditorListProps) {
             })}
       </div>
 
-      {/* Formulario de alta en 2 filas limpias */}
+      {/* Formulario de alta limpio */}
       <form onSubmit={handleAdd} className="space-y-2 pt-1">
         {props.mode === 'memory' ? (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-1.5">
             <label className="block">
               <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Mem (K)</span>
               <input
@@ -286,11 +270,11 @@ export function JobEditorList(props: JobEditorListProps) {
                 min={1}
                 value={newSize}
                 onChange={(e) => setNewSize(e.target.value)}
-                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
+                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs font-mono"
               />
             </label>
             <label className="block">
-              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Estancia (s)</span>
+              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Est (s)</span>
               <input
                 type="number"
                 inputMode="decimal"
@@ -298,11 +282,11 @@ export function JobEditorList(props: JobEditorListProps) {
                 min={0.1}
                 value={newDur}
                 onChange={(e) => setNewDur(e.target.value)}
-                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
+                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs font-mono"
               />
             </label>
             <label className="block">
-              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Llegada (s)</span>
+              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Lleg (s)</span>
               <input
                 type="number"
                 inputMode="decimal"
@@ -310,18 +294,7 @@ export function JobEditorList(props: JobEditorListProps) {
                 min={0}
                 value={newArr}
                 onChange={(e) => setNewArr(e.target.value)}
-                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
-              />
-            </label>
-            <label className="block">
-              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Prioridad</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                value={newPrio}
-                onChange={(e) => setNewPrio(e.target.value)}
-                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
+                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs font-mono"
               />
             </label>
           </div>

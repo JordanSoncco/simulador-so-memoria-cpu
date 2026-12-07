@@ -75,4 +75,27 @@ describe('dynamicMemory primitives & Taller 2 (170K)', () => {
     expect(withCompact.compactions).toBeGreaterThan(0);
     expect(withCompact.avgReturn).toBeLessThanOrEqual(withoutCompact.avgReturn);
   });
+
+  it('preempts slower resident jobs via swap-out under SRTF when space is needed', () => {
+    const res = simulateDynamicTemporal({
+      totalMem: 40,
+      osSize: 0,
+      fitAlgo: 'first',
+      schedPolicy: 'SRTF',
+      autoCompact: false,
+      quantumDeci: 4,
+      jobsInput: [
+        { id: 1, size: 30, durDeci: 8, arrDeci: 0 },
+        { id: 2, size: 20, durDeci: 2, arrDeci: 2 },
+      ],
+    });
+
+    expect(
+      res.snapshots.some((s) =>
+        s.events.some((e) => e.kind === 'swap' && e.text.includes('SRTF:'))
+      )
+    ).toBe(true);
+    expect(res.jobs.find((j) => j.id === 2)?.endDeci).toBe(4);
+    expect(res.jobs.find((j) => j.id === 1)?.endDeci).toBe(10);
+  });
 });

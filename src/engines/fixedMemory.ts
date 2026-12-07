@@ -38,9 +38,9 @@ function pickPartition(
 
 function sortQueue(q: FixedJobResult[], sched: MemSchedPolicy): void {
   if (sched === 'SJF') {
+    q.sort((a, b) => a.durDeci - b.durDeci || a.arrDeci - b.arrDeci || a.ord - b.ord);
+  } else if (sched === 'SRTF') {
     q.sort((a, b) => a.remaining - b.remaining || a.arrDeci - b.arrDeci || a.ord - b.ord);
-  } else if (sched === 'PRIO') {
-    q.sort((a, b) => a.priority - b.priority || a.arrDeci - b.arrDeci || a.ord - b.ord);
   } else if (sched === 'FCFS') {
     q.sort((a, b) => a.arrDeci - b.arrDeci || a.ord - b.ord);
   }
@@ -135,7 +135,7 @@ export function simulateFixedMemory(
         arrived.add(j.id);
         events.push({
           kind: 'arrive',
-          text: `Llegó T${j.id} (${j.size}K, estancia ${(j.durDeci / 10).toFixed(1)}s, P${j.priority}).`,
+          text: `Llegó T${j.id} (${j.size}K, estancia ${(j.durDeci / 10).toFixed(1)}s).`,
         });
         if (queueMode === 'per_partition') {
           const idx = pickPartition(parts, j.size, fitAlgo, false);
@@ -200,6 +200,80 @@ export function simulateFixedMemory(
             });
             moved = true;
             break;
+          }
+        }
+      }
+    }
+
+    // 3b. Expulsión SRTF si un trabajo listo tiene menor tiempo restante que uno en ejecución
+    if (schedPolicy === 'SRTF') {
+      if (queueMode === 'per_partition') {
+        parts.forEach((p) => {
+          if (!p.active || !p.queue.length) return;
+          sortQueue(p.queue, 'SRTF');
+          if (p.queue[0].remaining < p.active.job.remaining) {
+            const best = p.queue.shift()!;
+            const victim = p.active.job;
+            p.queue.push(victim);
+            if (best.firstStartDeci === null) best.firstStartDeci = t;
+            const fi = p.size - best.size;
+            p.active = { job: best, slice: 0 };
+            p.schedule.push({
+              jobId: best.id,
+              size: best.size,
+              startDeci: t,
+              endDeci: t,
+              colorIdx: best.colorIdx,
+              fi,
+            });
+            events.push({
+              kind: 'swap',
+              text: `SRTF: T${best.id} (${(best.remaining / 10).toFixed(1)}s rest.) expulsa a T${victim.id} (${(victim.remaining / 10).toFixed(1)}s rest.) en ${p.name}.`,
+            });
+          }
+        });
+      } else {
+        let swapped = true;
+        while (swapped && singleQ.length > 0) {
+          swapped = false;
+          sortQueue(singleQ, 'SRTF');
+          for (let i = 0; i < singleQ.length; i++) {
+            const cand = singleQ[i];
+            const victims = parts
+              .filter((p) => p.active && p.size >= cand.size && p.active.job.remaining > cand.remaining)
+              .sort((a, b) => {
+                const remDiff = b.active!.job.remaining - a.active!.job.remaining;
+                if (remDiff !== 0) return remDiff;
+                if (fitAlgo === 'best') return a.size - b.size || a.index - b.index;
+                if (fitAlgo === 'worst') return b.size - a.size || a.index - b.index;
+                return a.index - b.index;
+              });
+
+            if (victims.length) {
+              const part = victims[0];
+              const victim = part.active!.job;
+              singleQ.splice(i, 1);
+              victim.assignedPart = null;
+              singleQ.push(victim);
+              cand.assignedPart = part.index;
+              if (cand.firstStartDeci === null) cand.firstStartDeci = t;
+              const fi = part.size - cand.size;
+              part.active = { job: cand, slice: 0 };
+              part.schedule.push({
+                jobId: cand.id,
+                size: cand.size,
+                startDeci: t,
+                endDeci: t,
+                colorIdx: cand.colorIdx,
+                fi,
+              });
+              events.push({
+                kind: 'swap',
+                text: `SRTF: T${cand.id} (${(cand.remaining / 10).toFixed(1)}s rest.) expulsa a T${victim.id} (${(victim.remaining / 10).toFixed(1)}s rest.) en ${part.name}.`,
+              });
+              swapped = true;
+              break;
+            }
           }
         }
       }

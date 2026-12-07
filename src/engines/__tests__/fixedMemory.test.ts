@@ -36,7 +36,7 @@ describe('simulateFixedMemory', () => {
     const preset = FIXED_PRESETS.taller1;
     const res = simulateFixedMemory({
       ...preset,
-      jobsInput: [...preset.jobs, { id: 99, size: 25, durDeci: 2, arrDeci: 0, priority: 1 }],
+      jobsInput: [...preset.jobs, { id: 99, size: 25, durDeci: 2, arrDeci: 0 }],
     });
 
     const rejected = res.jobs.find((j) => j.id === 99);
@@ -46,15 +46,59 @@ describe('simulateFixedMemory', () => {
     );
   });
 
-  it('supports single-queue RR, SJF, and Priority policies cleanly', () => {
+  it('supports single-queue RR, SJF, and SRTF policies cleanly', () => {
     const rr = FIXED_PRESETS.fixedRR;
     const resRR = simulateFixedMemory({ ...rr, jobsInput: rr.jobs });
     expect(resRR.jobs.every((j) => j.endDeci !== null)).toBe(true);
     expect(resRR.snapshots.some((s) => s.events.some((e) => e.kind === 'swap'))).toBe(true);
 
     const resSJF = simulateFixedMemory({ ...rr, schedPolicy: 'SJF', jobsInput: rr.jobs });
-    const resPRIO = simulateFixedMemory({ ...rr, schedPolicy: 'PRIO', jobsInput: rr.jobs });
+    const resSRTF = simulateFixedMemory({ ...rr, schedPolicy: 'SRTF', jobsInput: rr.jobs });
     expect(resSJF.avgReturn).toBeGreaterThan(0);
-    expect(resPRIO.avgReturn).toBeGreaterThan(0);
+    expect(resSRTF.avgReturn).toBeGreaterThan(0);
+  });
+
+  it('preempts running partition jobs under SRTF in both queue modes', () => {
+    const resPerPart = simulateFixedMemory({
+      osSize: 10,
+      partSizes: [10],
+      fitAlgo: 'best',
+      schedPolicy: 'SRTF',
+      queueMode: 'per_partition',
+      quantumDeci: 3,
+      jobsInput: [
+        { id: 1, size: 5, durDeci: 8, arrDeci: 0 },
+        { id: 2, size: 5, durDeci: 2, arrDeci: 2 },
+      ],
+    });
+
+    expect(
+      resPerPart.snapshots.some((s) =>
+        s.events.some((e) => e.kind === 'swap' && e.text.includes('SRTF:'))
+      )
+    ).toBe(true);
+    expect(resPerPart.jobs.find((j) => j.id === 2)?.endDeci).toBe(4);
+    expect(resPerPart.jobs.find((j) => j.id === 1)?.endDeci).toBe(10);
+
+    const resSingle = simulateFixedMemory({
+      osSize: 10,
+      partSizes: [10, 10],
+      fitAlgo: 'first',
+      schedPolicy: 'SRTF',
+      queueMode: 'single',
+      quantumDeci: 3,
+      jobsInput: [
+        { id: 1, size: 5, durDeci: 8, arrDeci: 0 },
+        { id: 2, size: 5, durDeci: 7, arrDeci: 0 },
+        { id: 3, size: 5, durDeci: 2, arrDeci: 1 },
+      ],
+    });
+
+    expect(
+      resSingle.snapshots.some((s) =>
+        s.events.some((e) => e.kind === 'swap' && e.text.includes('expulsa a T1'))
+      )
+    ).toBe(true);
+    expect(resSingle.jobs.find((j) => j.id === 3)?.endDeci).toBe(3);
   });
 });

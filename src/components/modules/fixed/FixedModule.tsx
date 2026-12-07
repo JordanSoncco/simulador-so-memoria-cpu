@@ -149,7 +149,6 @@ export function FixedModule({
       size: 2 + Math.floor(Math.random() * (maxPart - 1)),
       durDeci: 2 + Math.floor(Math.random() * 7),
       arrDeci: Math.floor(Math.random() * 7),
-      priority: 1 + Math.floor(Math.random() * 3),
     }));
     setActivePreset(null);
     setJobs(generated);
@@ -159,7 +158,7 @@ export function FixedModule({
 
   const handleClearJobs = () => {
     setActivePreset(null);
-    setJobs([{ id: 1, size: 4, durDeci: 3, arrDeci: 0, priority: 1 }]);
+    setJobs([{ id: 1, size: 4, durDeci: 3, arrDeci: 0 }]);
     playback.seek(0);
     onNotify('Lista reiniciada con 1 trabajo');
   };
@@ -171,7 +170,6 @@ export function FixedModule({
       size: Math.max(1, parseInt(cols[1] ?? cols[0], 10) || 4),
       durDeci: Math.max(1, Math.round((parseFloat(cols[2] ?? '0.3') || 0.3) * 10)),
       arrDeci: Math.max(0, Math.round((parseFloat(cols[3] ?? '0') || 0) * 10)),
-      priority: Math.max(1, parseInt(cols[4] ?? '2', 10) || 2),
     }));
     if (parsed.length) {
       setActivePreset(null);
@@ -325,7 +323,7 @@ export function FixedModule({
               >
                 <option value="FCFS">FCFS</option>
                 <option value="SJF">SJF</option>
-                <option value="PRIO">Prioridad</option>
+                <option value="SRTF">SRTF</option>
                 <option value="RR">Round Robin</option>
               </select>
             </label>

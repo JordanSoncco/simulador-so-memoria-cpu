@@ -2,7 +2,7 @@ export type ModuleId = 'fixed' | 'dynamic' | 'cpu';
 
 export type FixedFitAlgo = 'best' | 'first' | 'worst';
 export type DynamicFitAlgo = 'first' | 'best' | 'worst' | 'next';
-export type MemSchedPolicy = 'FCFS' | 'SJF' | 'PRIO' | 'RR';
+export type MemSchedPolicy = 'FCFS' | 'SJF' | 'SRTF' | 'RR';
 export type FixedQueueMode = 'per_partition' | 'single';
 
 export type EventKind =
@@ -24,7 +24,6 @@ export interface MemoryJobInput {
   size: number;
   durDeci: number;
   arrDeci: number;
-  priority: number;
 }
 
 /* =========================================================================

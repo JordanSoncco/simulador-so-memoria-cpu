@@ -10,11 +10,11 @@ interface ImportDialogProps {
   onConfirmText: (rawText: string) => void;
 }
 
-const SAMPLE_MEMORY = `# ID  Mem(K)  Estancia(s)  Llegada(s)  Prioridad
-1, 4, 0.3, 0.0, 1
-2, 7, 0.5, 0.0, 2
-3, 15, 0.4, 0.0, 1
-4, 8, 0.8, 0.1, 3`;
+const SAMPLE_MEMORY = `# ID  Mem(K)  Estancia(s)  Llegada(s)
+1, 4, 0.3, 0.0
+2, 7, 0.5, 0.0
+3, 15, 0.4, 0.0
+4, 8, 0.8, 0.1`;
 
 const SAMPLE_CPU = `# Proceso  T.LL  T.S.
 P1, 0, 6
@@ -117,7 +117,7 @@ export function ImportDialog({ open, target, onClose, onConfirmText }: ImportDia
           <div className="font-semibold text-ink">Orden esperado de columnas:</div>
           <div className="font-mono text-[11px] text-muted">
             {target === 'memory'
-              ? 'ID, Memoria(K), Estancia(s), Llegada(s), Prioridad'
+              ? 'ID, Memoria(K), Estancia(s), Llegada(s)'
               : 'Proceso, Llegada (T.LL), Servicio (T.S.)'}
           </div>
         </div>

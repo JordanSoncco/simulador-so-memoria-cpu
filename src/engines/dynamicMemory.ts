@@ -154,9 +154,9 @@ export function allocate(
 
 function sortWaitQueue(q: DynamicJobResult[], schedPolicy: MemSchedPolicy): void {
   if (schedPolicy === 'SJF') {
-    q.sort((a, b) => a.remaining - b.remaining || a.arrDeci - b.arrDeci);
-  } else if (schedPolicy === 'PRIO') {
-    q.sort((a, b) => a.priority - b.priority || a.arrDeci - b.arrDeci);
+    q.sort((a, b) => a.durDeci - b.durDeci || a.arrDeci - b.arrDeci || a.ord - b.ord);
+  } else if (schedPolicy === 'SRTF') {
+    q.sort((a, b) => a.remaining - b.remaining || a.arrDeci - b.arrDeci || a.ord - b.ord);
   } else if (schedPolicy === 'FCFS') {
     q.sort((a, b) => a.arrDeci - b.arrDeci || a.ord - b.ord);
   }
@@ -267,11 +267,12 @@ export function simulateDynamicTemporal(
         waitQ.push(j);
         events.push({
           kind: 'arrive',
-          text: `Llegó T${j.id} (${j.size}K, ${(j.durDeci / 10).toFixed(1)}s, P${j.priority}).`,
+          text: `Llegó T${j.id} (${j.size}K, ${(j.durDeci / 10).toFixed(1)}s).`,
         });
       });
 
     // 3. Asignación con algoritmo elegido y auto-compactación opcional
+    const allocatedThisTick = new Set<number>();
     sortWaitQueue(waitQ, schedPolicy);
     let moved = true;
     while (moved && waitQ.length) {
@@ -303,6 +304,7 @@ export function simulateDynamicTemporal(
           job.slice = 0;
           if (job.firstStartDeci === null) job.firstStartDeci = t;
           waitQ.splice(i, 1);
+          allocatedThisTick.add(job.id);
           notes.push(`T${job.id} → ${res.placedBase}K`);
           events.push({
             kind: 'alloc',
@@ -310,6 +312,137 @@ export function simulateDynamicTemporal(
           });
           moved = true;
           break;
+        }
+      }
+    }
+
+    // 3b. Expulsión SRTF: si no hubo hueco libre, hacer swap-out del residente con mayor tiempo restante
+    if (schedPolicy === 'SRTF' && waitQ.length > 0) {
+      let preempted = true;
+      while (preempted && waitQ.length > 0) {
+        preempted = false;
+        sortWaitQueue(waitQ, 'SRTF');
+        for (let i = 0; i < waitQ.length; i++) {
+          const cand = waitQ[i];
+          if (allocatedThisTick.has(cand.id)) continue;
+
+          const evictable = valid
+            .filter(
+              (j) =>
+                j.inMem &&
+                !allocatedThisTick.has(j.id) &&
+                j.remaining > cand.remaining
+            )
+            .sort((a, b) => b.remaining - a.remaining || b.ord - a.ord);
+
+          if (!evictable.length) continue;
+
+          let simBlocks = blocks.map((b) => ({ ...b }));
+          const victims: DynamicJobResult[] = [];
+          let canFit = false;
+
+          for (const v of evictable) {
+            victims.push(v);
+            simBlocks = coalesce(
+              simBlocks.map((b) =>
+                b.jobId === v.id
+                  ? { name: 'Libre', base: b.base, size: b.size, status: 'free', colorIdx: -1 }
+                  : b
+              )
+            );
+            const testAlloc = allocate(
+              simBlocks,
+              totalMem,
+              ptr,
+              fitAlgo,
+              `T${cand.id}`,
+              cand.size,
+              cand.colorIdx,
+              cand.id
+            );
+            if (testAlloc.ok) {
+              canFit = true;
+              break;
+            }
+            if (autoCompact) {
+              const simFree = simBlocks
+                .filter((b) => b.status === 'free')
+                .reduce((s, b) => s + b.size, 0);
+              if (simFree >= cand.size) {
+                canFit = true;
+                break;
+              }
+            }
+          }
+
+          if (canFit && victims.length > 0) {
+            victims.forEach((v) => {
+              v.inMem = false;
+              v.slice = 0;
+              freeJob(v.id);
+              waitQ.push(v);
+              allocatedThisTick.add(v.id);
+              notes.push(`T${v.id} swap SRTF`);
+              events.push({
+                kind: 'swap',
+                text: `SRTF: T${cand.id} (${(cand.remaining / 10).toFixed(1)}s rest.) expulsa a T${v.id} (${(v.remaining / 10).toFixed(1)}s rest.) a cola de espera.`,
+              });
+            });
+
+            let res = allocate(
+              blocks,
+              totalMem,
+              ptr,
+              fitAlgo,
+              `T${cand.id}`,
+              cand.size,
+              cand.colorIdx,
+              cand.id
+            );
+            if (!res.ok && autoCompact) {
+              const totalFree = blocks
+                .filter((b) => b.status === 'free')
+                .reduce((s, b) => s + b.size, 0);
+              if (totalFree >= cand.size) {
+                const c = compact(blocks, totalMem);
+                blocks = c.blocks;
+                ptr = c.ptr;
+                compactions++;
+                notes.push(`Compactación para T${cand.id}`);
+                events.push({
+                  kind: 'compact',
+                  text: `Compactación ejecutada: ${totalFree}K consolidados al final para alojar T${cand.id}.`,
+                });
+                res = allocate(
+                  blocks,
+                  totalMem,
+                  ptr,
+                  fitAlgo,
+                  `T${cand.id}`,
+                  cand.size,
+                  cand.colorIdx,
+                  cand.id
+                );
+              }
+            }
+
+            if (res.ok) {
+              blocks = res.blocks;
+              ptr = res.ptr;
+              cand.inMem = true;
+              cand.slice = 0;
+              if (cand.firstStartDeci === null) cand.firstStartDeci = t;
+              waitQ.splice(i, 1);
+              allocatedThisTick.add(cand.id);
+              notes.push(`T${cand.id} → ${res.placedBase}K`);
+              events.push({
+                kind: 'alloc',
+                text: `T${cand.id} (${cand.size}K) asignado en ${res.placedBase}K (hueco restante ${res.rem}K).`,
+              });
+              preempted = true;
+              break;
+            }
+          }
         }
       }
     }

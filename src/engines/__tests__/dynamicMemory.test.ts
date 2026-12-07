@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DYNAMIC_PRESETS, TALLER2_INITIAL_ALLOCATED } from '../../data/presets';
+import { DYNAMIC_PRESETS } from '../../data/presets';
 import {
   allocate,
   coalesce,
@@ -8,36 +8,35 @@ import {
   simulateDynamicTemporal,
 } from '../dynamicMemory';
 
-describe('dynamicMemory primitives & Taller 2 (170K)', () => {
-  it('places P1 (13K) and P2 (5K) accurately for all 4 algorithms', () => {
-    const base = fromAllocated(170, TALLER2_INITIAL_ALLOCATED);
+describe('dynamicMemory primitives & allocation policies', () => {
+  it('places P1 (13K) and P2 (5K) accurately for First, Best and Worst Fit', () => {
+    const base = fromAllocated(170, [
+      { name: 'Part. 0', base: 0, size: 40, colorIdx: 4 },
+      { name: 'Part. 1', base: 56, size: 30, colorIdx: 1 },
+      { name: 'Part. 2', base: 100, size: 12, colorIdx: 3 },
+      { name: 'Part. 3', base: 117, size: 30, colorIdx: 0 },
+    ]);
 
     // First Fit: holes are 40K(16K), 86K(14K), 112K(5K), 147K(23K)
-    const f1 = allocate(base, 170, 0, 'first', 'P1', 13, 2);
-    const f2 = allocate(f1.blocks, 170, f1.ptr, 'first', 'P2', 5, 5);
+    const f1 = allocate(base, 'first', 'P1', 13, 2);
+    const f2 = allocate(f1.blocks, 'first', 'P2', 5, 5);
     expect(f1.placedBase).toBe(40);
     expect(f1.rem).toBe(3);
     expect(f2.placedBase).toBe(86);
 
     // Best Fit: P1 -> 86K(14K, rem 1K), P2 -> 112K(5K, rem 0K)
-    const b1 = allocate(base, 170, 0, 'best', 'P1', 13, 2);
-    const b2 = allocate(b1.blocks, 170, b1.ptr, 'best', 'P2', 5, 5);
+    const b1 = allocate(base, 'best', 'P1', 13, 2);
+    const b2 = allocate(b1.blocks, 'best', 'P2', 5, 5);
     expect(b1.placedBase).toBe(86);
     expect(b1.rem).toBe(1);
     expect(b2.placedBase).toBe(112);
     expect(b2.rem).toBe(0);
 
     // Worst Fit: P1 -> 147K(23K, rem 10K), P2 -> 40K(16K, rem 11K)
-    const w1 = allocate(base, 170, 0, 'worst', 'P1', 13, 2);
-    const w2 = allocate(w1.blocks, 170, w1.ptr, 'worst', 'P2', 5, 5);
+    const w1 = allocate(base, 'worst', 'P1', 13, 2);
+    const w2 = allocate(w1.blocks, 'worst', 'P2', 5, 5);
     expect(w1.placedBase).toBe(147);
     expect(w2.placedBase).toBe(40);
-
-    // Next Fit: P1 -> 40K (ptr moves to 53K), P2 -> 86K (first >= 53K with size >= 5)
-    const n1 = allocate(base, 170, 0, 'next', 'P1', 13, 2);
-    const n2 = allocate(n1.blocks, 170, n1.ptr, 'next', 'P2', 5, 5);
-    expect(n1.placedBase).toBe(40);
-    expect(n2.placedBase).toBe(86);
   });
 
   it('coalesces adjacent free holes and compacts all free space to end', () => {

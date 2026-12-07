@@ -1,7 +1,7 @@
 export type ModuleId = 'fixed' | 'dynamic' | 'cpu';
 
 export type FixedFitAlgo = 'best' | 'first' | 'worst';
-export type DynamicFitAlgo = 'first' | 'best' | 'worst' | 'next';
+export type DynamicFitAlgo = 'first' | 'best' | 'worst';
 export type MemSchedPolicy = 'FCFS' | 'SJF' | 'SRTF' | 'RR';
 export type FixedQueueMode = 'per_partition' | 'single';
 
@@ -137,7 +137,6 @@ export interface MemoryBlock {
 export interface AllocResult {
   ok: boolean;
   blocks: MemoryBlock[];
-  ptr: number;
   placedBase?: number;
   rem?: number;
 }
@@ -165,7 +164,6 @@ export interface DynamicJobResult extends MemoryJobInput {
 export interface DynamicSnapshot {
   tDeci: number;
   blocks: MemoryBlock[];
-  ptr: number;
   wait: Array<{ id: number; size: number; blocked: boolean }>;
   holeCount: number;
   blocked: boolean;
@@ -201,12 +199,6 @@ export interface DynamicTemporalResult {
   avgOccPct: number;
   avgFE: number;
   avgFEPct: number;
-}
-
-export interface Taller2PendingItem {
-  name: string;
-  size: number;
-  colorIdx: number;
 }
 
 /* =========================================================================

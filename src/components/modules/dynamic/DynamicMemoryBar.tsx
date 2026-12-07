@@ -4,8 +4,6 @@ import { getProcessColor } from '../../../utils/colors';
 interface DynamicMemoryBarProps {
   blocks: MemoryBlock[];
   totalMem: number;
-  nextFitPtr?: number;
-  showNextFitPtr?: boolean;
   heightClass?: string;
   onFreeBlock?: (index: number) => void;
 }
@@ -13,15 +11,11 @@ interface DynamicMemoryBarProps {
 export function DynamicMemoryBar({
   blocks,
   totalMem,
-  nextFitPtr,
-  showNextFitPtr = false,
   heightClass = 'h-20',
   onFreeBlock,
 }: DynamicMemoryBarProps) {
   const safeTotal = Math.max(1, totalMem);
   const pts = [0, ...blocks.map((b) => b.base + b.size)];
-  const ptrLeftPct =
-    nextFitPtr !== undefined ? Math.max(0, Math.min(100, (nextFitPtr / safeTotal) * 100)) : 0;
 
   return (
     <div className="space-y-1.5">
@@ -98,20 +92,6 @@ export function DynamicMemoryBar({
             );
           })}
         </div>
-
-        {/* Puntero Next Fit visual */}
-        {showNextFitPtr && nextFitPtr !== undefined && (
-          <div
-            style={{ left: `${ptrLeftPct}%` }}
-            title={`Puntero Siguiente Ajuste: ${nextFitPtr}K`}
-            className="absolute -top-2.5 -translate-x-1/2 pointer-events-none flex flex-col items-center"
-          >
-            <span className="px-1 rounded bg-accent text-white font-mono text-[9px] font-bold leading-tight shadow">
-              Ptr:{nextFitPtr}K
-            </span>
-            <span className="w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-accent" />
-          </div>
-        )}
       </div>
 
       {/* Eje de direcciones Base–Límite */}

@@ -3,7 +3,6 @@ import type {
   DynamicTemporalConfig,
   FixedConfig,
   MemoryJobInput,
-  Taller2PendingItem,
 } from '../types/simulation';
 
 export interface FixedPreset extends FixedConfig {
@@ -105,18 +104,6 @@ export const DYNAMIC_PRESETS: Record<'classic' | 'frag', DynamicPreset> = {
     ],
   },
 };
-
-export const TALLER2_INITIAL_ALLOCATED = [
-  { name: 'Part. 0', base: 0, size: 40, colorIdx: 4 },
-  { name: 'Part. 1', base: 56, size: 30, colorIdx: 1 },
-  { name: 'Part. 2', base: 100, size: 12, colorIdx: 3 },
-  { name: 'Part. 3', base: 117, size: 30, colorIdx: 0 },
-];
-
-export const TALLER2_INITIAL_PENDING: Taller2PendingItem[] = [
-  { name: 'P1', size: 13, colorIdx: 2 },
-  { name: 'P2', size: 5, colorIdx: 5 },
-];
 
 export const CPU_PRESETS = {
   classic: (): CpuProcessInput[] => [

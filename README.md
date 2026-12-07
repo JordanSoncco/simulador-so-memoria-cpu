@@ -28,7 +28,7 @@ Visualiza paso a paso cómo se asignan procesos en memoria y cómo la CPU los pl
 | Módulo | Qué simula | Algoritmos y políticas |
 | --- | --- | --- |
 | **Particiones fijas** | Memoria dividida en particiones de tamaño fijo, con fragmentación interna y externa | Mejor, Primer y Peor Ajuste · FCFS, SJF, SRTF (expulsivo) y Round Robin · cola única o por partición |
-| **Particiones dinámicas** | Memoria con huecos de tamaño variable, fusión de huecos y compactación | Primer, Mejor, Peor y Siguiente Ajuste · FCFS, SJF, SRTF (expulsivo) y Round Robin · auto-compactación · modo interactivo con liberación de bloques |
+| **Particiones dinámicas** | Memoria con huecos de tamaño variable, fusión de huecos y compactación | Primer, Mejor y Peor Ajuste · FCFS, SJF, SRTF (expulsivo) y Round Robin · auto-compactación |
 | **Planificación de CPU** | Plano de Gantt cartesiano 2D interactivo, cola de procesos por unidad de tiempo, cuadro de métricas (`T.LL`, `T.S.`, `T.F.`, `T.R.`, `T.E.`) y fórmulas paso a paso | FCFS (No Expulsivo), SJF (No Expulsivo), SRTF (Expulsivo) y Round Robin (Quantum configurable) |
 
 ## Características

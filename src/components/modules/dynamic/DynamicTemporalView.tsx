@@ -29,7 +29,6 @@ const ALGOS: Array<{ key: DynamicFitAlgo; label: string }> = [
   { key: 'first', label: 'Primer Ajuste' },
   { key: 'best', label: 'Mejor Ajuste' },
   { key: 'worst', label: 'Peor Ajuste' },
-  { key: 'next', label: 'Siguiente Ajuste' },
 ];
 
 export function DynamicTemporalView({
@@ -120,7 +119,7 @@ export function DynamicTemporalView({
           options: [
             { id: 'live', label: 'En Vivo' },
             { id: 'table', label: 'Tablas' },
-            { id: 'compare', label: 'Comparar 4' },
+            { id: 'compare', label: 'Comparar 3' },
           ],
         }}
       />
@@ -141,8 +140,6 @@ export function DynamicTemporalView({
               <DynamicMemoryBar
                 blocks={snap.blocks}
                 totalMem={sim.totalMem}
-                nextFitPtr={snap.ptr}
-                showNextFitPtr={config.fitAlgo === 'next'}
               />
             </div>
 
@@ -257,9 +254,9 @@ export function DynamicTemporalView({
         <div className="space-y-4">
           <div className="bg-surface border border-hairline rounded-2xl p-4 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
-              Comparador Visual Sincronizado 4-en-1 (t = {formatDeci(snap.tDeci)}s)
+              Comparador Visual Sincronizado 3-en-1 (t = {formatDeci(snap.tDeci)}s)
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
               {compareSims.map(({ key, label, result }) => {
                 const s =
                   result.snapshots[Math.min(playback.index, result.snapshots.length - 1)];
@@ -280,8 +277,6 @@ export function DynamicTemporalView({
                     <DynamicMemoryBar
                       blocks={s.blocks}
                       totalMem={result.totalMem}
-                      nextFitPtr={s.ptr}
-                      showNextFitPtr={key === 'next'}
                       heightClass="h-12"
                     />
                   </div>
@@ -292,9 +287,9 @@ export function DynamicTemporalView({
 
           <div className="bg-surface border border-hairline rounded-2xl p-4 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
-              Comparativa Global de 4 Políticas Dinámicas
+              Comparativa Global de 3 Políticas Dinámicas
             </h3>
-            <ResponsiveTable caption="Comparativa entre Primer, Mejor, Peor y Siguiente Ajuste">
+            <ResponsiveTable caption="Comparativa entre Primer, Mejor y Peor Ajuste">
               <thead className="border-b border-hairline text-[10px] font-sans uppercase text-muted">
                 <tr>
                   <th className="py-2.5 px-3">Política</th>

@@ -67,7 +67,7 @@ export function coalesce(blocks: MemoryBlock[]): MemoryBlock[] {
 export function compact(
   blocks: MemoryBlock[],
   totalMem: number
-): { blocks: MemoryBlock[]; ptr: number } {
+): { blocks: MemoryBlock[] } {
   let cur = 0;
   const out: MemoryBlock[] = blocks
     .filter((b) => b.status === 'allocated')
@@ -87,13 +87,11 @@ export function compact(
     });
   }
 
-  return { blocks: out, ptr: totalMem > 0 ? cur % totalMem : 0 };
+  return { blocks: out };
 }
 
 export function allocate(
   blocks: MemoryBlock[],
-  totalMem: number,
-  ptr: number,
   algo: DynamicFitAlgo,
   name: string,
   size: number,
@@ -105,15 +103,13 @@ export function allocate(
     if (b.status === 'free' && b.size >= size) frees.push(i);
   });
 
-  if (!frees.length) return { ok: false, blocks, ptr };
+  if (!frees.length) return { ok: false, blocks };
 
   let chosen = frees[0];
   if (algo === 'best') {
     chosen = frees.reduce((a, b) => (blocks[b].size < blocks[a].size ? b : a), frees[0]);
   } else if (algo === 'worst') {
     chosen = frees.reduce((a, b) => (blocks[b].size > blocks[a].size ? b : a), frees[0]);
-  } else if (algo === 'next') {
-    chosen = frees.find((i) => blocks[i].base >= ptr) ?? frees[0];
   }
 
   const hole = blocks[chosen];
@@ -148,7 +144,6 @@ export function allocate(
     placedBase,
     rem,
     blocks: coalesce(next),
-    ptr: totalMem > 0 ? (placedBase + size) % totalMem : 0,
   };
 }
 
@@ -187,7 +182,6 @@ export function simulateDynamicTemporal(
     colorIdx: -1,
   });
 
-  let ptr = totalMem > 0 ? osSize % totalMem : 0;
   let compactions = 0;
 
   const jobs: DynamicJobResult[] = jobsInput.map((j, i) => ({
@@ -279,7 +273,7 @@ export function simulateDynamicTemporal(
       moved = false;
       for (let i = 0; i < waitQ.length; i++) {
         const job = waitQ[i];
-        let res = allocate(blocks, totalMem, ptr, fitAlgo, `T${job.id}`, job.size, job.colorIdx, job.id);
+        let res = allocate(blocks, fitAlgo, `T${job.id}`, job.size, job.colorIdx, job.id);
         const totalFree = blocks
           .filter((b) => b.status === 'free')
           .reduce((s, b) => s + b.size, 0);
@@ -287,19 +281,17 @@ export function simulateDynamicTemporal(
         if (!res.ok && autoCompact && totalFree >= job.size) {
           const c = compact(blocks, totalMem);
           blocks = c.blocks;
-          ptr = c.ptr;
           compactions++;
           notes.push(`Compactación para T${job.id}`);
           events.push({
             kind: 'compact',
             text: `Compactación ejecutada: ${totalFree}K consolidados al final para alojar T${job.id}.`,
           });
-          res = allocate(blocks, totalMem, ptr, fitAlgo, `T${job.id}`, job.size, job.colorIdx, job.id);
+          res = allocate(blocks, fitAlgo, `T${job.id}`, job.size, job.colorIdx, job.id);
         }
 
         if (res.ok) {
           blocks = res.blocks;
-          ptr = res.ptr;
           job.inMem = true;
           job.slice = 0;
           if (job.firstStartDeci === null) job.firstStartDeci = t;
@@ -352,8 +344,6 @@ export function simulateDynamicTemporal(
             );
             const testAlloc = allocate(
               simBlocks,
-              totalMem,
-              ptr,
               fitAlgo,
               `T${cand.id}`,
               cand.size,
@@ -391,8 +381,6 @@ export function simulateDynamicTemporal(
 
             let res = allocate(
               blocks,
-              totalMem,
-              ptr,
               fitAlgo,
               `T${cand.id}`,
               cand.size,
@@ -406,7 +394,6 @@ export function simulateDynamicTemporal(
               if (totalFree >= cand.size) {
                 const c = compact(blocks, totalMem);
                 blocks = c.blocks;
-                ptr = c.ptr;
                 compactions++;
                 notes.push(`Compactación para T${cand.id}`);
                 events.push({
@@ -415,8 +402,6 @@ export function simulateDynamicTemporal(
                 });
                 res = allocate(
                   blocks,
-                  totalMem,
-                  ptr,
                   fitAlgo,
                   `T${cand.id}`,
                   cand.size,
@@ -428,7 +413,6 @@ export function simulateDynamicTemporal(
 
             if (res.ok) {
               blocks = res.blocks;
-              ptr = res.ptr;
               cand.inMem = true;
               cand.slice = 0;
               if (cand.firstStartDeci === null) cand.firstStartDeci = t;
@@ -471,7 +455,6 @@ export function simulateDynamicTemporal(
     snapshots.push({
       tDeci: t,
       blocks: blocks.map((b) => ({ ...b })),
-      ptr,
       wait: waitQ.map((j) => ({
         id: j.id,
         size: j.size,

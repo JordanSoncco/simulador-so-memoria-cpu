@@ -214,22 +214,12 @@ export interface Taller2PendingItem {
    MÓDULO 3: PLANIFICACIÓN DE CPU
    ========================================================================= */
 
-export type CpuAlgo =
-  | 'FCFS'
-  | 'SJF'
-  | 'SRTF'
-  | 'RR'
-  | 'PRIO_NP'
-  | 'PRIO_P'
-  | 'HRRN';
-
-export type PrioDirection = 'low' | 'high';
+export type CpuAlgo = 'FCFS' | 'SJF' | 'SRTF' | 'RR';
 
 export interface CpuProcessInput {
   id: string;
-  arrival: number;
-  burst: number;
-  priority: number;
+  arrival: number; // T.LL
+  burst: number;   // T.S.
 }
 
 export interface CpuTick {
@@ -263,6 +253,9 @@ export interface CpuSimResult {
   results: CpuProcessResult[];
   totalTime: number;
   switches: number;
+  sumBurst: number;
+  sumTR: number;
+  sumTE: number;
   avgTR: number;
   avgTE: number;
   avgResp: number;

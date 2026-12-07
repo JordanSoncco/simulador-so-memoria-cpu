@@ -29,16 +29,18 @@ Visualiza paso a paso cómo se asignan procesos en memoria y cómo la CPU los pl
 | --- | --- | --- |
 | **Particiones fijas** | Memoria dividida en particiones de tamaño fijo, con fragmentación interna y externa | Mejor, Primer y Peor Ajuste · FCFS, SJF, Prioridad y Round Robin · cola única o por partición |
 | **Particiones dinámicas** | Memoria con huecos de tamaño variable, fusión de huecos y compactación | Primer, Mejor, Peor y Siguiente Ajuste · auto-compactación · modo interactivo con liberación de bloques |
-| **Planificación de CPU** | Diagrama de Gantt y métricas por proceso | FCFS, SJF, SRTF, Round Robin, Prioridad (apropiativa y no apropiativa) y HRRN |
+| **Planificación de CPU** | Plano de Gantt cartesiano 2D interactivo, cola de procesos por unidad de tiempo, cuadro de métricas (`T.LL`, `T.S.`, `T.F.`, `T.R.`, `T.E.`) y fórmulas paso a paso | FCFS (No Expulsivo), SJF (No Expulsivo), SRTF (Expulsivo) y Round Robin (Quantum configurable) |
 
 ## Características
 
 - **Reproducción a tu ritmo:** velocidad continua de `0.1x` a `10x`, paso a paso, y botones para **Reiniciar** o **Terminar** la simulación al instante.
 - **Indicadores en cada instante:** memoria ocupada, libre, fragmentación interna y externa, en **K** y en **%**, con explicaciones de las fórmulas.
-- **Comparadores sincronizados:** observa varios algoritmos al mismo tiempo sobre el mismo escenario.
+- **Plano de Gantt Cartesiano 2D (CPU):** visualización con ejes cartesianos, bloques unitarios coloreados, marca roja `+` en `T.F.`, vista previa punteada en `t=0`, cola por unidad de tiempo sincronizada, Zoom `+/-`, Lupa rectangular, Modo Mover y scrollbars.
+- **Comparadores sincronizados:** observa varios algoritmos de memoria al mismo tiempo o abre la comparativa modal de las **4 políticas clásicas de CPU** destacando el menor tiempo de espera promedio (`TĒ`).
+- **Fórmulas paso a paso:** desglose explícito de sumatorias y cálculo de promedios (`TR̄` y `TĒ`) junto al cuadro de métricas.
 - **Editores amigables:** edita trabajos y particiones con formularios validados, genera escenarios **aleatorios** o impórtalos desde `.txt` / `.csv`.
 - **Narrador de eventos:** muestra qué ocurre en cada instante sin mover el resto de la interfaz.
-- **Exportación:** descarga los resultados en **CSV** o imprímelos como **PDF**.
+- **Exportación:** descarga los resultados en **CSV**, exporta el plano de Gantt 2D y la cola en **PNG de alta resolución** o imprime el reporte en **PDF**.
 - **Accesible y adaptable:** tema claro, oscuro o del sistema, atajos de teclado y diseño responsive.
 - **Versión portable:** genera un único archivo HTML que funciona sin conexión.
 

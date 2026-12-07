@@ -16,11 +16,11 @@ const SAMPLE_MEMORY = `# ID  Mem(K)  Estancia(s)  Llegada(s)  Prioridad
 3, 15, 0.4, 0.0, 1
 4, 8, 0.8, 0.1, 3`;
 
-const SAMPLE_CPU = `# Proceso  Llegada  Rafaga  Prioridad
-P1, 0, 6, 2
-P2, 1, 4, 1
-P3, 2, 8, 3
-P4, 3, 3, 2`;
+const SAMPLE_CPU = `# Proceso  T.LL  T.S.
+P1, 0, 6
+P2, 1, 4
+P3, 2, 8
+P4, 3, 3`;
 
 export function ImportDialog({ open, target, onClose, onConfirmText }: ImportDialogProps) {
   const titleId = useId();
@@ -118,7 +118,7 @@ export function ImportDialog({ open, target, onClose, onConfirmText }: ImportDia
           <div className="font-mono text-[11px] text-muted">
             {target === 'memory'
               ? 'ID, Memoria(K), Estancia(s), Llegada(s), Prioridad'
-              : 'Proceso, Llegada, Ráfaga, Prioridad'}
+              : 'Proceso, Llegada (T.LL), Servicio (T.S.)'}
           </div>
         </div>
 

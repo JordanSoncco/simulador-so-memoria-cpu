@@ -5,9 +5,22 @@ import type {
   CpuSegment,
   CpuSimResult,
   CpuTick,
-  PrioDirection,
   SimEvent,
 } from '../types/simulation';
+
+export interface CpuPolicyMeta {
+  key: CpuAlgo;
+  label: string;
+  shortLabel: string;
+  preemptive: boolean;
+}
+
+export const CPU_POLICIES: readonly CpuPolicyMeta[] = [
+  { key: 'FCFS', label: 'FCFS (No Expulsivo)', shortLabel: 'FCFS', preemptive: false },
+  { key: 'SJF', label: 'SJF (No Expulsivo)', shortLabel: 'SJF', preemptive: false },
+  { key: 'SRTF', label: 'SRTF (Expulsivo)', shortLabel: 'SRTF', preemptive: true },
+  { key: 'RR', label: 'Round Robin (Expulsivo)', shortLabel: 'Round Robin', preemptive: true },
+] as const;
 
 interface WorkingProcess extends CpuProcessInput {
   colorIdx: number;
@@ -16,12 +29,23 @@ interface WorkingProcess extends CpuProcessInput {
   end: number | null;
 }
 
+function sortReady(list: WorkingProcess[], algo: CpuAlgo): WorkingProcess[] {
+  const copy = [...list];
+  if (algo === 'SJF') {
+    return copy.sort((a, b) => a.burst - b.burst || a.arrival - b.arrival || a.colorIdx - b.colorIdx);
+  }
+  if (algo === 'SRTF') {
+    return copy.sort((a, b) => a.rem - b.rem || a.arrival - b.arrival || a.colorIdx - b.colorIdx);
+  }
+  return copy.sort((a, b) => a.arrival - b.arrival || a.colorIdx - b.colorIdx);
+}
+
 export function simulateCpu(
   list: CpuProcessInput[],
   algo: CpuAlgo,
-  quantum = 2,
-  prioDir: PrioDirection = 'low'
+  quantum = 2
 ): CpuSimResult {
+  const safeQuantum = Math.max(1, Math.floor(quantum) || 2);
   const procs: WorkingProcess[] = list.map((p, idx) => ({
     ...p,
     colorIdx: idx,
@@ -39,9 +63,6 @@ export function simulateCpu(
   let slice = 0;
   const arrived = new Set<string>();
 
-  const cmpPrio = (a: WorkingProcess, b: WorkingProcess) =>
-    prioDir === 'low' ? a.priority - b.priority : b.priority - a.priority;
-
   while (done < n && t < 2000) {
     const events: SimEvent[] = [];
     const prevId: string | null = cur ? cur.id : null;
@@ -54,17 +75,17 @@ export function simulateCpu(
         rrQ.push(p);
         events.push({
           kind: 'arrive',
-          text: `Llegó ${p.id} (ráfaga ${p.burst} u.t., prioridad ${p.priority}).`,
+          text: `Llegó ${p.id} (T.LL=${p.arrival}, T.S.=${p.burst} u.t.).`,
         });
       });
 
     const ready = procs.filter((p) => p.arrival <= t && p.rem > 0);
 
     if (algo === 'RR') {
-      if (cur && cur.rem > 0 && slice >= quantum) {
+      if (cur && cur.rem > 0 && slice >= safeQuantum) {
         events.push({
           kind: 'swap',
-          text: `${cur.id} agotó quantum (${quantum} u.t.) y regresa a cola de listos.`,
+          text: `${cur.id} agotó quantum (q=${safeQuantum} u.t.) y regresa a cola de listos.`,
         });
         rrQ.push(cur);
         cur = null;
@@ -77,38 +98,19 @@ export function simulateCpu(
           slice = 0;
         }
       }
-    } else if (algo === 'FCFS') {
+    } else if (algo === 'FCFS' || algo === 'SJF') {
       if (!cur && ready.length) {
-        cur = [...ready].sort((a, b) => a.arrival - b.arrival || a.colorIdx - b.colorIdx)[0];
-      }
-    } else if (algo === 'SJF') {
-      if (!cur && ready.length) {
-        cur = [...ready].sort((a, b) => a.burst - b.burst || a.arrival - b.arrival)[0];
+        cur = sortReady(ready, algo)[0];
       }
     } else if (algo === 'SRTF') {
-      cur = ready.length
-        ? [...ready].sort((a, b) => a.rem - b.rem || a.arrival - b.arrival)[0]
-        : null;
-    } else if (algo === 'PRIO_NP') {
-      if (!cur && ready.length) {
-        cur = [...ready].sort((a, b) => cmpPrio(a, b) || a.arrival - b.arrival)[0];
-      }
-    } else if (algo === 'PRIO_P') {
-      cur = ready.length
-        ? [...ready].sort((a, b) => cmpPrio(a, b) || a.arrival - b.arrival)[0]
-        : null;
-    } else if (algo === 'HRRN') {
-      if (!cur && ready.length) {
-        const ratio = (p: WorkingProcess) => (t - p.arrival + p.burst) / p.burst;
-        cur = [...ready].sort((a, b) => ratio(b) - ratio(a) || a.arrival - b.arrival)[0];
-      }
+      cur = ready.length ? sortReady(ready, 'SRTF')[0] : null;
     }
 
     if (cur) {
       if (prevId && prevId !== cur.id && algo !== 'RR') {
         events.push({
           kind: 'swap',
-          text: `Apropiación: ${cur.id} desplaza a ${prevId} en CPU.`,
+          text: `Expulsión: ${cur.id} desplaza a ${prevId} en CPU.`,
         });
       }
       if (cur.start === null) {
@@ -127,7 +129,10 @@ export function simulateCpu(
       const waiting =
         algo === 'RR'
           ? rrQ.filter((p) => p.rem > 0 && p.id !== cur!.id).map((p) => p.id)
-          : ready.filter((p) => p.id !== cur!.id).map((p) => p.id);
+          : sortReady(
+              ready.filter((p) => p.id !== cur!.id),
+              algo
+            ).map((p) => p.id);
 
       const runningId = cur.id;
       const runningColor = cur.colorIdx;
@@ -139,7 +144,7 @@ export function simulateCpu(
         done += 1;
         events.push({
           kind: 'finish',
-          text: `${cur.id} completó su ráfaga al final del tick t=${t + 1}.`,
+          text: `${cur.id} finalizó en T.F.=${t + 1}.`,
         });
         cur = null;
         slice = 0;
@@ -181,14 +186,21 @@ export function simulateCpu(
     return { ...p, tr, te, resp };
   });
 
+  const sumBurst = results.reduce((s, p) => s + p.burst, 0);
+  const sumTR = results.reduce((s, p) => s + p.tr, 0);
+  const sumTE = results.reduce((s, p) => s + p.te, 0);
+
   return {
     ticks,
     segments,
     results,
     totalTime,
     switches,
-    avgTR: n ? results.reduce((s, p) => s + p.tr, 0) / n : 0,
-    avgTE: n ? results.reduce((s, p) => s + p.te, 0) / n : 0,
+    sumBurst,
+    sumTR,
+    sumTE,
+    avgTR: n ? sumTR / n : 0,
+    avgTE: n ? sumTE / n : 0,
     avgResp: n ? results.reduce((s, p) => s + p.resp, 0) / n : 0,
     cpuUtil: totalTime ? (busyTime / totalTime) * 100 : 0,
   };

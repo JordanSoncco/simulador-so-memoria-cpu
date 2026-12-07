@@ -121,25 +121,23 @@ export const TALLER2_INITIAL_PENDING: Taller2PendingItem[] = [
 
 export const CPU_PRESETS = {
   classic: (): CpuProcessInput[] => [
-    { id: 'P1', arrival: 0, burst: 6, priority: 2 },
-    { id: 'P2', arrival: 1, burst: 4, priority: 1 },
-    { id: 'P3', arrival: 2, burst: 8, priority: 3 },
-    { id: 'P4', arrival: 3, burst: 3, priority: 2 },
-    { id: 'P5', arrival: 5, burst: 2, priority: 1 },
+    { id: 'P1', arrival: 0, burst: 6 },
+    { id: 'P2', arrival: 1, burst: 4 },
+    { id: 'P3', arrival: 2, burst: 8 },
+    { id: 'P4', arrival: 3, burst: 3 },
+    { id: 'P5', arrival: 5, burst: 2 },
   ],
   p15: (): CpuProcessInput[] =>
     Array.from({ length: 15 }, (_, i) => ({
       id: `P${i + 1}`,
       arrival: Math.floor(i * 1.1),
       burst: ((i * 5) % 7) + 2,
-      priority: ((i * 3) % 5) + 1,
     })),
   p25: (): CpuProcessInput[] =>
     Array.from({ length: 25 }, (_, i) => ({
       id: `P${i + 1}`,
       arrival: Math.floor(i * 1.1),
       burst: ((i * 5) % 7) + 2,
-      priority: ((i * 3) % 5) + 1,
     })),
 };
 
@@ -171,14 +169,14 @@ export const METRIC_FORMULAS: Record<string, MetricFormulaInfo> = {
     formula: 'Fijas: Libre si hay cola > 0  |  Dinámicas: Libre total si bloquea o (Libre − Hueco mayor)',
   },
   ret: {
-    title: 'Tiempo de Retorno (TR)',
-    summary: 'Tiempo total transcurrido desde que un proceso llega al sistema hasta que finaliza su ejecución.',
-    formula: 'TR = T_fin − T_llegada',
+    title: 'Tiempo de Retorno (T.R.)',
+    summary: 'Tiempo total transcurrido desde que un proceso llega al sistema (T.LL) hasta su finalización (T.F.).',
+    formula: 'T.R. = T.F. − T.LL   |   TR̄ = Σ T.R. / #P',
   },
   wait: {
-    title: 'Tiempo de Espera (TE)',
-    summary: 'Tiempo total que un proceso permanece en cola esperando memoria o turno de CPU sin ejecutarse.',
-    formula: 'TE = Retorno (TR) − Estancia / Ráfaga',
+    title: 'Tiempo de Espera (T.E.)',
+    summary: 'Tiempo total que un proceso permanece en la cola de listos esperando su turno de CPU sin ejecutarse.',
+    formula: 'T.E. = T.R. − T.S.   |   TĒ = Σ T.E. / #P',
   },
   resp: {
     title: 'Tiempo de Respuesta',

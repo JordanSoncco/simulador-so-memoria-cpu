@@ -43,8 +43,8 @@ export function JobEditorList(props: JobEditorListProps) {
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
-    const prio = Math.max(1, parseInt(newPrio, 10) || 2);
     if (props.mode === 'memory') {
+      const prio = Math.max(1, parseInt(newPrio, 10) || 2);
       const size = Math.max(1, parseInt(newSize, 10) || 4);
       const durDeci = Math.max(1, Math.round((parseFloat(newDur) || 0.3) * 10));
       const arrDeci = Math.max(0, Math.round((parseFloat(newArr) || 0) * 10));
@@ -52,7 +52,7 @@ export function JobEditorList(props: JobEditorListProps) {
     } else {
       const arrival = Math.max(0, parseInt(newCpuArr, 10) || 0);
       const burst = Math.max(1, parseInt(newBurst, 10) || 3);
-      props.onAddProcess({ arrival, burst, priority: prio });
+      props.onAddProcess({ arrival, burst });
     }
   };
 
@@ -99,7 +99,9 @@ export function JobEditorList(props: JobEditorListProps) {
       </div>
 
       <p className="text-[11px] text-muted leading-snug">
-        Haz clic en cualquier fila para editar tamaño, duración, llegada o prioridad.
+        {props.mode === 'memory'
+          ? 'Haz clic en cualquier fila para editar tamaño, duración, llegada o prioridad.'
+          : 'Haz clic en cualquier fila para editar T.LL (llegada) o T.S. (servicio).'}
       </p>
 
       <div className="max-h-60 overflow-y-auto studio-scroll divide-y divide-hairline border border-hairline rounded-xl bg-subtle/60">
@@ -222,7 +224,7 @@ export function JobEditorList(props: JobEditorListProps) {
                       />
                       <span className="font-bold text-ink">{p.id}</span>
                       <span className="text-muted truncate">
-                        TL:{p.arrival} · Ráf:{p.burst} · P{p.priority}
+                        T.LL:{p.arrival} · T.S.:{p.burst}
                       </span>
                     </button>
                     <button
@@ -236,9 +238,9 @@ export function JobEditorList(props: JobEditorListProps) {
                   </div>
 
                   {isEditing && (
-                    <div className="mt-2 pt-2 border-t border-hairline grid grid-cols-3 gap-1.5 font-mono">
+                    <div className="mt-2 pt-2 border-t border-hairline grid grid-cols-2 gap-1.5 font-mono">
                       <label className="block">
-                        <span className="block text-[9px] font-sans uppercase text-muted">Llegada</span>
+                        <span className="block text-[9px] font-sans uppercase text-muted">Llegada (T.LL)</span>
                         <input
                           type="number"
                           min={0}
@@ -252,7 +254,7 @@ export function JobEditorList(props: JobEditorListProps) {
                         />
                       </label>
                       <label className="block">
-                        <span className="block text-[9px] font-sans uppercase text-muted">Ráfaga</span>
+                        <span className="block text-[9px] font-sans uppercase text-muted">Servicio (T.S.)</span>
                         <input
                           type="number"
                           min={1}
@@ -260,20 +262,6 @@ export function JobEditorList(props: JobEditorListProps) {
                           onChange={(e) =>
                             props.onUpdateProcess(p.id, {
                               burst: Math.max(1, parseInt(e.target.value, 10) || 1),
-                            })
-                          }
-                          className="no-spinner w-full rounded bg-surface border border-hairline px-2 py-1 text-[11px]"
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="block text-[9px] font-sans uppercase text-muted">Prio</span>
-                        <input
-                          type="number"
-                          min={1}
-                          value={p.priority}
-                          onChange={(e) =>
-                            props.onUpdateProcess(p.id, {
-                              priority: Math.max(1, parseInt(e.target.value, 10) || 1),
                             })
                           }
                           className="no-spinner w-full rounded bg-surface border border-hairline px-2 py-1 text-[11px]"
@@ -338,9 +326,9 @@ export function JobEditorList(props: JobEditorListProps) {
             </label>
           </div>
         ) : (
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <label className="block">
-              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Llegada</span>
+              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Llegada (T.LL)</span>
               <input
                 type="number"
                 inputMode="numeric"
@@ -351,24 +339,13 @@ export function JobEditorList(props: JobEditorListProps) {
               />
             </label>
             <label className="block">
-              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Ráfaga</span>
+              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Servicio (T.S.)</span>
               <input
                 type="number"
                 inputMode="numeric"
                 min={1}
                 value={newBurst}
                 onChange={(e) => setNewBurst(e.target.value)}
-                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
-              />
-            </label>
-            <label className="block">
-              <span className="block text-[10px] font-semibold uppercase text-muted mb-1">Prioridad</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                value={newPrio}
-                onChange={(e) => setNewPrio(e.target.value)}
                 className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-mono"
               />
             </label>

@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
+import { BarChart3 } from 'lucide-react';
 import { CPU_PRESETS } from '../../../data/presets';
-import { simulateCpu } from '../../../engines/cpuScheduler';
+import { CPU_POLICIES, simulateCpu } from '../../../engines/cpuScheduler';
 import { usePlayback } from '../../../hooks/usePlayback';
-import type { CpuAlgo, CpuProcessInput, PrioDirection } from '../../../types/simulation';
+import type { CpuAlgo, CpuProcessInput } from '../../../types/simulation';
 import { downloadCsv, parseImportRows } from '../../../utils/csv';
 import { EventNarrator } from '../../common/EventNarrator';
 import { ImportDialog } from '../../common/ImportDialog';
 import { JobEditorList } from '../../common/JobEditorList';
-import { ResponsiveTable } from '../../common/ResponsiveTable';
 import { TimelineBar } from '../../common/TimelineBar';
 import { KpiStrip, type KpiCardData } from '../../layout/KpiStrip';
-import { CpuGantt } from './CpuGantt';
+import { CpuCompareDialog } from './CpuCompareDialog';
+import { CpuGantt2D } from './CpuGantt2D';
+import { CpuMetricsAndFormulas } from './CpuMetricsAndFormulas';
 
 interface CpuModuleProps {
   active: boolean;
@@ -18,16 +20,6 @@ interface CpuModuleProps {
   onNotify: (msg: string) => void;
   registerExport: (fn: () => void) => void;
 }
-
-const COMPARE_ALGOS: Array<{ key: CpuAlgo; label: string }> = [
-  { key: 'FCFS', label: 'FCFS' },
-  { key: 'SJF', label: 'SJF' },
-  { key: 'SRTF', label: 'SRTF' },
-  { key: 'RR', label: 'Round Robin' },
-  { key: 'PRIO_NP', label: 'Prioridad NP' },
-  { key: 'PRIO_P', label: 'Prioridad Aprop.' },
-  { key: 'HRRN', label: 'HRRN' },
-];
 
 export function CpuModule({
   active,
@@ -38,16 +30,12 @@ export function CpuModule({
   const [presetKey, setPresetKey] = useState<'classic' | 'p15' | 'p25' | null>('classic');
   const [algo, setAlgo] = useState<CpuAlgo>('FCFS');
   const [quantum, setQuantum] = useState(2);
-  const [prioDir, setPrioDir] = useState<PrioDirection>('low');
   const [procs, setProcs] = useState<CpuProcessInput[]>(() => CPU_PRESETS.classic());
-  const [subView, setSubView] = useState<'gantt' | 'table' | 'cmp'>('gantt');
   const [importOpen, setImportOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
 
   const safeQ = Math.max(1, quantum);
-  const sim = useMemo(
-    () => simulateCpu(procs, algo, safeQ, prioDir),
-    [procs, algo, safeQ, prioDir]
-  );
+  const sim = useMemo(() => simulateCpu(procs, algo, safeQ), [procs, algo, safeQ]);
 
   const playback = usePlayback({
     maxIndex: sim.totalTime,
@@ -56,11 +44,11 @@ export function CpuModule({
     enableKeyboard: active,
   });
 
-  // Cuando cambia el dataset o algoritmo, mostrar el Gantt completo listo para analizar
+  // Al cambiar política, quantum o procesos, mostrar el Gantt completo listo para analizar
   useEffect(() => {
     playback.seek(sim.totalTime);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [algo, safeQ, prioDir, procs]);
+  }, [algo, safeQ, procs]);
 
   useEffect(() => {
     if (!active) playback.stop();
@@ -70,9 +58,9 @@ export function CpuModule({
     if (!active) return;
     registerExport(() => {
       const rows = [
-        'Proceso,Llegada,Rafaga,Inicio,Fin,Retorno,Espera,Respuesta',
+        'Proceso,T.LL,T.S.,T.F.,T.R.,T.E.',
         ...sim.results.map(
-          (p) => `${p.id},${p.arrival},${p.burst},${p.start},${p.end},${p.tr},${p.te},${p.resp}`
+          (p) => `${p.id},${p.arrival},${p.burst},${p.end ?? ''},${p.tr},${p.te}`
         ),
       ];
       downloadCsv('planificacion_cpu.csv', rows);
@@ -93,7 +81,6 @@ export function CpuModule({
       id: `P${i + 1}`,
       arrival: Math.floor(Math.random() * 7),
       burst: 2 + Math.floor(Math.random() * 8),
-      priority: 1 + Math.floor(Math.random() * 4),
     }));
     setPresetKey(null);
     setProcs(generated);
@@ -102,7 +89,7 @@ export function CpuModule({
 
   const handleClearProcs = () => {
     setPresetKey(null);
-    setProcs([{ id: 'P1', arrival: 0, burst: 4, priority: 1 }]);
+    setProcs([{ id: 'P1', arrival: 0, burst: 4 }]);
     onNotify('Lista reiniciada con 1 proceso');
   };
 
@@ -112,7 +99,6 @@ export function CpuModule({
       id: Number.isNaN(Number(cols[0])) ? cols[0] : `P${i + 1}`,
       arrival: Math.max(0, parseInt(cols[1] ?? '0', 10) || 0),
       burst: Math.max(1, parseInt(cols[2] ?? '3', 10) || 3),
-      priority: Math.max(1, parseInt(cols[3] ?? '2', 10) || 2),
     }));
     if (parsed.length) {
       setPresetKey(null);
@@ -124,12 +110,17 @@ export function CpuModule({
   const currentTick = playback.index > 0 ? sim.ticks[playback.index - 1] : null;
   const tickEvents = currentTick
     ? currentTick.events
-    : [{ kind: 'idle' as const, text: 'Inicio de simulación (t=0). Presiona Reproducir o › para avanzar.' }];
+    : [
+        {
+          kind: 'idle' as const,
+          text: 'Vista previa en t=0. Presiona Reproducir o › para iniciar paso a paso.',
+        },
+      ];
 
   const kpis: KpiCardData[] = [
     {
       id: 'cpu-tr',
-      label: 'Retorno Medio',
+      label: 'Retorno Prom. (TR̄)',
       main: sim.avgTR.toFixed(2),
       sub: 'u.t.',
       accent: 'occ',
@@ -137,19 +128,11 @@ export function CpuModule({
     },
     {
       id: 'cpu-te',
-      label: 'Espera Media',
+      label: 'Espera Prom. (TĒ)',
       main: sim.avgTE.toFixed(2),
       sub: 'u.t.',
-      accent: 'fe',
+      accent: 'free',
       formulaKey: 'wait',
-    },
-    {
-      id: 'cpu-resp',
-      label: 'Respuesta Media',
-      main: sim.avgResp.toFixed(2),
-      sub: 'u.t.',
-      accent: 'neutral',
-      formulaKey: 'resp',
     },
     {
       id: 'cpu-util',
@@ -164,22 +147,11 @@ export function CpuModule({
       id: 'cpu-ctx',
       label: 'Cambios Ctx',
       main: String(sim.switches),
-      sub: algo,
+      sub: algo === 'RR' ? `RR (q=${safeQ})` : algo,
       accent: 'neutral',
       formulaKey: 'switches',
     },
   ];
-
-  const cmpRows = useMemo(() => {
-    if (subView !== 'cmp') return [];
-    return COMPARE_ALGOS.map((a) => ({
-      ...a,
-      label: a.key === 'RR' ? `Round Robin (Q=${safeQ})` : a.label,
-      res: simulateCpu(procs, a.key, safeQ, prioDir),
-    }));
-  }, [subView, procs, safeQ, prioDir]);
-
-  const bestTR = cmpRows.length ? Math.min(...cmpRows.map((x) => x.res.avgTR)) : 0;
 
   return (
     <section
@@ -226,20 +198,18 @@ export function CpuModule({
                 onChange={(e) => setAlgo(e.target.value as CpuAlgo)}
                 className="w-full rounded-lg bg-subtle border border-hairline px-2.5 py-1.5 text-xs font-medium"
               >
-                <option value="FCFS">FCFS (Orden de llegada)</option>
-                <option value="SJF">SJF (No Apropiativo)</option>
-                <option value="SRTF">SRTF (Apropiativo)</option>
-                <option value="RR">Round Robin</option>
-                <option value="PRIO_NP">Prioridad (No Apropiativo)</option>
-                <option value="PRIO_P">Prioridad (Apropiativo)</option>
-                <option value="HRRN">HRRN</option>
+                {CPU_POLICIES.map((p) => (
+                  <option key={p.key} value={p.key}>
+                    {p.label}
+                  </option>
+                ))}
               </select>
             </label>
 
             {algo === 'RR' && (
               <label className="block">
                 <span className="block text-[10px] font-semibold uppercase text-muted mb-1">
-                  Quantum (u.t.)
+                  Quantum (q u.t.)
                 </span>
                 <input
                   type="number"
@@ -251,21 +221,14 @@ export function CpuModule({
               </label>
             )}
 
-            {algo.startsWith('PRIO') && (
-              <label className="block">
-                <span className="block text-[10px] font-semibold uppercase text-muted mb-1">
-                  Criterio de Prioridad
-                </span>
-                <select
-                  value={prioDir}
-                  onChange={(e) => setPrioDir(e.target.value as PrioDirection)}
-                  className="w-full rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs"
-                >
-                  <option value="low">Menor número = Mayor prioridad</option>
-                  <option value="high">Mayor número = Mayor prioridad</option>
-                </select>
-              </label>
-            )}
+            <button
+              type="button"
+              onClick={() => setCompareOpen(true)}
+              className="w-full h-8 rounded-lg border border-hairline bg-subtle/70 text-ink text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:border-accent hover:text-accent transition-colors"
+            >
+              <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Comparar 4 políticas</span>
+            </button>
           </div>
 
           <JobEditorList
@@ -297,143 +260,46 @@ export function CpuModule({
       )}
 
       <div className={`${presentationMode ? 'lg:col-span-12' : 'lg:col-span-8 xl:col-span-9'} space-y-4`}>
-        <KpiStrip items={kpis} columns={5} />
+        <KpiStrip items={kpis} columns={4} />
 
-        <TimelineBar
-          index={playback.index}
-          maxIndex={sim.totalTime}
-          currentLabel={`t=${playback.index} u.t.`}
-          maxLabel={`${sim.totalTime} u.t.`}
-          isPlaying={playback.isPlaying}
-          speed={playback.speed}
-          onStep={playback.step}
-          onTogglePlay={playback.togglePlay}
-          onSeek={playback.seek}
-          onChangeSpeed={playback.setSpeed}
-          subTabs={{
-            ariaLabel: 'Vistas de planificación CPU',
-            value: subView,
-            onChange: setSubView,
-            options: [
-              { id: 'gantt', label: 'Gantt' },
-              { id: 'table', label: 'Resultados' },
-              { id: 'cmp', label: 'Comparar 7' },
-            ],
-          }}
-        />
+        <div className="flex flex-col xl:flex-row xl:items-center gap-3">
+          <div className="flex-1 min-w-0">
+            <TimelineBar
+              index={playback.index}
+              maxIndex={sim.totalTime}
+              currentLabel={`t=${playback.index} u.t.`}
+              maxLabel={`${sim.totalTime} u.t.`}
+              isPlaying={playback.isPlaying}
+              speed={playback.speed}
+              onStep={playback.step}
+              onTogglePlay={playback.togglePlay}
+              onSeek={playback.seek}
+              onChangeSpeed={playback.setSpeed}
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setCompareOpen(true)}
+            className="no-print shrink-0 h-[52px] px-4 rounded-2xl bg-surface border border-hairline text-xs font-bold text-ink inline-flex items-center justify-center gap-2 hover:border-accent hover:text-accent transition-colors"
+          >
+            <BarChart3 className="w-4 h-4 text-accent" aria-hidden="true" />
+            <span>Comparar 4</span>
+          </button>
+        </div>
 
         <EventNarrator timeLabel={`t=${playback.index}`} events={tickEvents} />
 
-        {subView === 'gantt' && (
-          <div className="bg-surface border border-hairline rounded-2xl p-4">
-            <CpuGantt
-              segments={sim.segments}
-              totalTime={sim.totalTime}
-              currentTime={playback.index}
-              activeProcId={currentTick?.id ?? null}
-              readyQueue={currentTick?.ready ?? []}
-              onSeekTime={playback.seek}
-            />
-          </div>
-        )}
+        <CpuGantt2D
+          algo={algo}
+          quantum={safeQ}
+          sim={sim}
+          currentTime={playback.index}
+          onSeekTime={playback.seek}
+          onNotify={onNotify}
+        />
 
-        {subView === 'table' && (
-          <div className="bg-surface border border-hairline rounded-2xl p-4 space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
-              Tabla de Resultados por Proceso
-            </h3>
-            <ResponsiveTable caption="Métricas por proceso en planificación de CPU">
-              <thead className="border-b border-hairline text-[10px] font-sans uppercase text-muted">
-                <tr>
-                  <th className="py-2 px-2">Proc</th>
-                  <th className="py-2 px-2">TL</th>
-                  <th className="py-2 px-2">TRf</th>
-                  <th className="py-2 px-2">Inicio</th>
-                  <th className="py-2 px-2">Fin</th>
-                  <th className="py-2 px-2">Retorno (TR)</th>
-                  <th className="py-2 px-2">Espera (TE)</th>
-                  <th className="py-2 px-2">Resp</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-hairline">
-                {sim.results.map((p) => (
-                  <tr key={p.id}>
-                    <th className="py-1.5 px-2 font-bold text-ink">{p.id}</th>
-                    <td data-label="Llegada" className="py-1.5 px-2">
-                      {p.arrival}
-                    </td>
-                    <td data-label="Ráfaga" className="py-1.5 px-2">
-                      {p.burst}
-                    </td>
-                    <td data-label="Inicio" className="py-1.5 px-2">
-                      {p.start ?? '—'}
-                    </td>
-                    <td data-label="Fin" className="py-1.5 px-2">
-                      {p.end ?? '—'}
-                    </td>
-                    <td data-label="Retorno" className="py-1.5 px-2 font-bold text-ink">
-                      {p.tr}
-                    </td>
-                    <td data-label="Espera" className="py-1.5 px-2">
-                      {p.te}
-                    </td>
-                    <td data-label="Respuesta" className="py-1.5 px-2">
-                      {p.resp}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </ResponsiveTable>
-          </div>
-        )}
-
-        {subView === 'cmp' && (
-          <div className="bg-surface border border-hairline rounded-2xl p-4 space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
-              Comparativa de 7 Algoritmos de Planificación
-            </h3>
-            <ResponsiveTable caption="Comparativa de los 7 algoritmos de CPU">
-              <thead className="border-b border-hairline text-[10px] font-sans uppercase text-muted">
-                <tr>
-                  <th className="py-2.5 px-3">Política</th>
-                  <th className="py-2.5 px-3">TR Medio</th>
-                  <th className="py-2.5 px-3">TE Medio</th>
-                  <th className="py-2.5 px-3">Uso CPU</th>
-                  <th className="py-2.5 px-3">Cambios Contexto</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-hairline">
-                {cmpRows.map(({ key, label, res }) => (
-                  <tr
-                    key={key}
-                    className={key === algo ? 'bg-subtle/70 font-semibold' : ''}
-                  >
-                    <th className="py-2 px-3 font-sans text-ink">
-                      {label}{' '}
-                      {res.avgTR === bestTR && (
-                        <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-free/15 text-free">
-                          Óptimo TR
-                        </span>
-                      )}
-                    </th>
-                    <td data-label="TR Medio" className="py-2 px-3">
-                      {res.avgTR.toFixed(2)}
-                    </td>
-                    <td data-label="TE Medio" className="py-2 px-3">
-                      {res.avgTE.toFixed(2)}
-                    </td>
-                    <td data-label="Uso CPU" className="py-2 px-3">
-                      {res.cpuUtil.toFixed(1)}%
-                    </td>
-                    <td data-label="Cambios Ctx" className="py-2 px-3">
-                      {res.switches}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </ResponsiveTable>
-          </div>
-        )}
+        <CpuMetricsAndFormulas sim={sim} currentTime={playback.index} />
       </div>
 
       <ImportDialog
@@ -441,6 +307,18 @@ export function CpuModule({
         target="cpu"
         onClose={() => setImportOpen(false)}
         onConfirmText={handleImportText}
+      />
+
+      <CpuCompareDialog
+        open={compareOpen}
+        procs={procs}
+        activeAlgo={algo}
+        quantum={safeQ}
+        onSelectAlgo={(nextAlgo) => {
+          setAlgo(nextAlgo);
+          onNotify(`Política cambiada a ${nextAlgo}`);
+        }}
+        onClose={() => setCompareOpen(false)}
       />
     </section>
   );

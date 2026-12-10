@@ -29,12 +29,14 @@ Visualiza paso a paso cómo se asignan procesos en memoria y cómo la CPU los pl
 | --- | --- | --- |
 | **Particiones fijas** | Memoria dividida en particiones de tamaño fijo, con fragmentación interna y externa | Mejor, Primer y Peor Ajuste · FCFS, SJF, SRTF (expulsivo) y Round Robin · cola única o por partición |
 | **Particiones dinámicas** | Memoria con huecos de tamaño variable, fusión de huecos y compactación | Primer, Mejor y Peor Ajuste · FCFS, SJF, SRTF (expulsivo) y Round Robin · auto-compactación |
+| **Paginación, TLB y EAT** | Marcos no contiguos, tabla de páginas, traducción MMU, bit de validez, demanda y rendimiento | Asignación no contigua/secuencial/manual · TLB (LRU/FIFO) · Demanda activa (V=0→1) · EAT 1 y 2 niveles |
 | **Planificación de CPU** | Plano de Gantt cartesiano 2D interactivo, cola de procesos por unidad de tiempo, cuadro de métricas (`T.LL`, `T.S.`, `T.F.`, `T.R.`, `T.E.`) y fórmulas paso a paso | FCFS (No Expulsivo), SJF (No Expulsivo), SRTF (Expulsivo) y Round Robin (Quantum configurable) |
 
 ## Características
 
 - **Reproducción a tu ritmo:** velocidad continua de `0.1x` a `10x`, paso a paso, y botones para **Reiniciar** o **Terminar** la simulación al instante.
 - **Indicadores en cada instante:** memoria ocupada, libre, fragmentación interna y externa, en **K** y en **%**, con explicaciones de las fórmulas.
+- **Módulo completo de Paginación y Memoria Virtual:** mapeo interactivo **Memoria Lógica ↔ Tabla de Páginas ↔ Marcos Físicos**, circuito **MMU + TLB** (políticas `LRU` / `FIFO`) paso a paso, **paginación por demanda** con bit de validez (`V=1/0`), calculadora **EAT** de **1 y 2 niveles** con despejes inversos (`h mín` y `p máx`) y gráficas SVG de sensibilidad, además de presets listos para todas las **Actividades (1–4)** y **Talleres (1–4)**.
 - **Plano de Gantt Cartesiano 2D (CPU):** visualización con ejes cartesianos, bloques unitarios coloreados, marca roja `+` en `T.F.`, vista previa punteada en `t=0`, cola por unidad de tiempo sincronizada, Zoom `+/-`, Lupa rectangular, Modo Mover y scrollbars.
 - **Comparadores sincronizados:** observa varios algoritmos de memoria al mismo tiempo o abre la comparativa modal de las **4 políticas clásicas de CPU** destacando el menor tiempo de espera promedio (`TĒ`).
 - **Fórmulas paso a paso:** desglose explícito de sumatorias y cálculo de promedios (`TR̄` y `TĒ`) junto al cuadro de métricas.
@@ -80,12 +82,12 @@ La lógica de Sistemas Operativos está separada de la interfaz: los motores son
 
 ```text
 src/
-├── engines/         # Lógica pura (sin UI): memoria fija, memoria dinámica y planificador de CPU
+├── engines/         # Lógica pura (sin UI): memoria fija, memoria dinámica, paginación y planificador de CPU
 │   └── __tests__/   # Pruebas automatizadas de los algoritmos
 ├── components/
 │   ├── common/      # Barra de tiempo, narrador, gráficas, editor de trabajos, diálogos
 │   ├── layout/      # Cabecera e indicadores (KPIs)
-│   └── modules/     # Vistas de particiones fijas, dinámicas y CPU
+│   └── modules/     # Vistas de particiones fijas, dinámicas, paginación y CPU
 ├── hooks/           # Reproducción (velocidad, atajos) y notificaciones
 ├── data/            # Escenarios de ejemplo y fórmulas didácticas
 ├── utils/           # Colores, CSV, tema y utilidades de UI

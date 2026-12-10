@@ -73,7 +73,7 @@ function KpiCard({ item }: { item: KpiCardData }) {
       </div>
 
       <div className="flex items-baseline justify-between gap-2">
-        <span className={`font-mono text-lg sm:text-xl font-bold tracking-tight tabular-nums ${ACCENT_TEXT[accent]}`}>
+        <span className={`font-mono text-lg sm:text-xl font-bold tracking-tight tabular-nums whitespace-nowrap ${ACCENT_TEXT[accent]}`}>
           {item.main}
         </span>
         <span className="font-mono text-xs font-medium text-muted tabular-nums">

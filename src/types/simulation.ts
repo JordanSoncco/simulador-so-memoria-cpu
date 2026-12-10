@@ -1,4 +1,4 @@
-export type ModuleId = 'fixed' | 'dynamic' | 'cpu';
+export type ModuleId = 'fixed' | 'dynamic' | 'paging' | 'cpu';
 
 export type FixedFitAlgo = 'best' | 'first' | 'worst';
 export type DynamicFitAlgo = 'first' | 'best' | 'worst';
@@ -251,4 +251,183 @@ export interface CpuSimResult {
   avgTE: number;
   avgResp: number;
   cpuUtil: number;
+}
+
+/* =========================================================================
+   MÓDULO 4: PAGINACIÓN, TLB, DEMANDA Y EAT
+   ========================================================================= */
+
+export type PagingSubView = 'frames' | 'mmu' | 'eat';
+export type PagingAllocMode = 'scattered' | 'sequential' | 'manual';
+
+export interface PagingProcessInput {
+  id: string;
+  sizeKB: number;
+  colorIdx?: number;
+  manualFrames?: number[];
+}
+
+export interface PagingFrameCell {
+  frame: number;
+  processId: string | null;
+  pageNum: number | null;
+  usedKB: number;
+  fiKB: number;
+  colorIdx: number;
+}
+
+export interface PagingPageEntry {
+  page: number;
+  frame: number | null;
+  usedKB: number;
+  fiKB: number;
+}
+
+export interface PagingProcessMetrics {
+  id: string;
+  sizeKB: number;
+  sizeBytes: number;
+  colorIdx: number;
+  pagesNeeded: number;
+  assignedKB: number;
+  assignedBytes: number;
+  lastPageUsedKB: number;
+  lastPageUsedBytes: number;
+  internalFragKB: number;
+  internalFragBytes: number;
+  logicalRangeEnd: number;
+  offsetBits: number;
+  pageBits: number;
+  logicalAddrBits: number;
+  unallocated: boolean;
+  pageTable: PagingPageEntry[];
+}
+
+export interface PagingMemoryConfig {
+  totalRamKB: number;
+  pageSizeKB: number;
+  allocMode: PagingAllocMode;
+  scatterSeed: number;
+  processes: PagingProcessInput[];
+}
+
+export interface PagingMemoryResult {
+  totalRamKB: number;
+  pageSizeKB: number;
+  pageSizeBytes: number;
+  totalFrames: number;
+  usedFrames: number;
+  freeFrames: number;
+  occKB: number;
+  occPct: number;
+  freeKB: number;
+  freePct: number;
+  fiKB: number;
+  fiBytes: number;
+  fiPct: number;
+  feKB: number;
+  fePct: number;
+  frameBits: number;
+  offsetBits: number;
+  frames: PagingFrameCell[];
+  processes: PagingProcessMetrics[];
+}
+
+export type TlbPolicy = 'LRU' | 'FIFO';
+export type DemandMode = 'fixed_table' | 'active_demand';
+
+export interface PageTableRow {
+  page: number;
+  frame: number;
+  valid: 0 | 1;
+}
+
+export interface TlbEntry {
+  page: number;
+  frame: number;
+  insertedAt: number;
+  lastUsedAt: number;
+}
+
+export type TranslationStatus = 'ok' | 'page_fault' | 'out_of_range' | 'no_free_frame';
+
+export interface AddressTranslationStep {
+  stepIndex: number;
+  rawLogical: number;
+  page: number;
+  offset: number;
+  status: TranslationStatus;
+  tlbHit: boolean;
+  resolvedByDemand: boolean;
+  assignedFrame: number | null;
+  physicalAddress: number | null;
+  evictedTlbPage: number | null;
+  formula: string;
+  note: string;
+  tlbSnapshot: TlbEntry[];
+  tableSnapshot: PageTableRow[];
+}
+
+export interface MmuTraceConfig {
+  totalFrames: number;
+  pageSizeBytes: number;
+  pageTable: PageTableRow[];
+  addresses: number[];
+  tlbSize: number;
+  tlbPolicy: TlbPolicy;
+  demandMode: DemandMode;
+}
+
+export interface MmuTraceResult {
+  pageSizeBytes: number;
+  totalFrames: number;
+  logicalLimitBytes: number;
+  offsetBits: number;
+  pageBits: number;
+  logicalAddrBits: number;
+  frameBits: number;
+  steps: AddressTranslationStep[];
+  tlbHits: number;
+  tlbMisses: number;
+  tlbLookups: number;
+  hitRatioPct: number;
+  pageFaults: number;
+  outOfRangeCount: number;
+  finalTlb: TlbEntry[];
+  finalTable: PageTableRow[];
+}
+
+export type EatLevels = 1 | 2;
+
+export interface EatConfig {
+  levels: EatLevels;
+  memNs: number;
+  tlbNs: number;
+  hitRatePct: number;
+  faultMs: number;
+  faultRate: number;
+  targetEatNs: number;
+  targetDemandEatNs: number;
+}
+
+export interface EatLevelSummary {
+  levels: EatLevels;
+  hitTimeNs: number;
+  missTimeNs: number;
+  eatRamNs: number;
+  eatTotalNs: number;
+  slowdownFactor: number;
+  minHitRatePct: number | null;
+  minHitFeasible: boolean;
+  maxFaultRate: number | null;
+  maxFaultOneIn: number | null;
+  maxFaultFeasible: boolean;
+}
+
+export interface EatResult {
+  active: EatLevelSummary;
+  level1: EatLevelSummary;
+  level2: EatLevelSummary;
+  hitCurve: Array<{ hPct: number; eat1: number; eat2: number }>;
+  faultCurve: Array<{ exp: number; p: number; eat1: number; eat2: number }>;
 }

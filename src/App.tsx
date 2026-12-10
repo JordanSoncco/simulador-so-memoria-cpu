@@ -5,6 +5,7 @@ import { Header } from './components/layout/Header';
 import { CpuModule } from './components/modules/cpu/CpuModule';
 import { DynamicModule } from './components/modules/dynamic/DynamicModule';
 import { FixedModule } from './components/modules/fixed/FixedModule';
+import { PagingModule } from './components/modules/paging/PagingModule';
 import { useToast } from './hooks/useToast';
 import type { ModuleId } from './types/simulation';
 import {
@@ -86,6 +87,15 @@ export default function App() {
         <div className={activeModule === 'dynamic' ? '' : 'hidden'}>
           <DynamicModule
             active={activeModule === 'dynamic'}
+            presentationMode={presentationMode}
+            onNotify={notify}
+            registerExport={registerExport}
+          />
+        </div>
+
+        <div className={activeModule === 'paging' ? '' : 'hidden'}>
+          <PagingModule
+            active={activeModule === 'paging'}
             presentationMode={presentationMode}
             onNotify={notify}
             registerExport={registerExport}

@@ -385,6 +385,21 @@ input[type="range"].studio-range:focus-visible {
   border-radius: 6px;
 }
 
+/* Native HTML Switch Control with graceful fallback */
+input[type="checkbox"].studio-switch {
+  accent-color: var(--accent);
+  width: 2.25rem;
+  height: 1.25rem;
+  margin: 0;
+  cursor: pointer;
+}
+
+input[type="checkbox"].studio-switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+
 /* Top-Layer Entry & Exit Animations (Dialogs, Popovers & Manual Toasts) */
 dialog.studio-dialog,
 [popover].studio-popover,

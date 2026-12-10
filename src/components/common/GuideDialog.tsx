@@ -107,6 +107,17 @@ export function GuideDialog({ open, onClose }: GuideDialogProps) {
                 <div className="text-muted text-[11px]">Disponible para asignar</div>
               </div>
             </div>
+            <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-subtle border border-hairline sm:col-span-2">
+              <div className="w-8 h-6 rounded bg-accent/15 border border-accent/40 flex items-center justify-center font-mono text-[10px] font-bold text-accent shrink-0">
+                P→M
+              </div>
+              <div>
+                <div className="font-semibold text-ink">Paginación, TLB y Validez (V)</div>
+                <div className="text-muted text-[11px]">
+                  Los marcos no contiguos eliminan la FE. En demanda, V=1 reside en RAM y V=0 dispara fallo de página.
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 

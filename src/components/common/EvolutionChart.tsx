@@ -3,6 +3,7 @@ import { formatDeci } from '../../utils/colors';
 
 export interface EvolutionPoint {
   tDeci: number;
+  label?: string;
   occ: number;
   occPct: number;
   freeMem: number;
@@ -19,6 +20,7 @@ interface EvolutionChartProps {
   unit: 'pct' | 'kb';
   onChangeUnit: (u: 'pct' | 'kb') => void;
   activeIdx: number;
+  revealedIdx?: number;
   onSelect: (idx: number) => void;
   showInternalFrag?: boolean;
   title?: string;
@@ -30,6 +32,7 @@ export function EvolutionChart({
   unit,
   onChangeUnit,
   activeIdx,
+  revealedIdx,
   onSelect,
   showInternalFrag = true,
   title = 'Evolución en el Tiempo',
@@ -49,14 +52,21 @@ export function EvolutionChart({
   const W = padL + padR + snapshots.length * stepW;
   const yOf = (v: number) => padT + plotH - (Math.min(v, maxVal) / maxVal) * plotH;
 
-  const fePts = snapshots.map((s, i) => {
+  const effectiveRevealed =
+    revealedIdx !== undefined ? Math.min(revealedIdx, snapshots.length - 1) : snapshots.length - 1;
+
+  const fePts = snapshots.slice(0, effectiveRevealed + 1).map((s, i) => {
     const x = padL + i * stepW + stepW / 2;
     const vFE = unit === 'pct' ? s.fePct : s.fe;
     return `${x.toFixed(1)},${yOf(vFE).toFixed(1)}`;
   });
 
-  const inspected = hoverIdx !== null ? snapshots[hoverIdx] : snapshots[activeIdx];
+  const inspectedRaw = hoverIdx !== null ? snapshots[hoverIdx] : snapshots[activeIdx];
+  const inspectedIdx = hoverIdx !== null ? hoverIdx : activeIdx;
+  const inspectedRevealed = inspectedIdx <= effectiveRevealed;
+  const inspected = inspectedRevealed ? inspectedRaw : undefined;
   const inspectedLabel = hoverIdx !== null ? 'Hover' : 'Actual';
+  const pointText = (s: EvolutionPoint) => (s.label ? s.label : `t=${formatDeci(s.tDeci)}s`);
 
   return (
     <div className="space-y-3">
@@ -72,7 +82,7 @@ export function EvolutionChart({
           {inspected && (
             <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-subtle border border-hairline text-[11px] font-mono">
               <span className="font-bold text-ink">
-                {inspectedLabel} t={formatDeci(inspected.tDeci)}s:
+                {inspectedLabel} {pointText(inspected)}:
               </span>
               <span className="text-occ">
                 Oc:{inspected.occ}K ({inspected.occPct.toFixed(0)}%)
@@ -171,15 +181,17 @@ export function EvolutionChart({
 
             const isSel = i === activeIdx;
             const isHover = i === hoverIdx;
+            const isRevealed = i <= effectiveRevealed;
             const tickStep = snapshots.length <= 18 ? 1 : Math.ceil(snapshots.length / 14);
             const minGapToLast = Math.max(2, Math.ceil(tickStep * 0.7));
             const showTick =
+              i === 0 ||
               i === snapshots.length - 1 ||
               (i % tickStep === 0 && snapshots.length - 1 - i >= minGapToLast);
 
             return (
               <g
-                key={s.tDeci}
+                key={s.label ? `${s.label}-${i}` : s.tDeci}
                 className="cursor-pointer"
                 onClick={() => onSelect(i)}
                 onMouseEnter={() => setHoverIdx(i)}
@@ -198,35 +210,51 @@ export function EvolutionChart({
                     strokeWidth={1}
                   />
                 )}
-                <rect
-                  x={bx}
-                  y={yFree}
-                  width={bw}
-                  height={Math.max(0, hFree)}
-                  fill="var(--free)"
-                  fillOpacity={0.38}
-                  rx={2}
-                />
-                {showInternalFrag && hFI > 0 && (
+                {isRevealed ? (
+                  <>
+                    <rect
+                      x={bx}
+                      y={yFree}
+                      width={bw}
+                      height={Math.max(0, hFree)}
+                      fill="var(--free)"
+                      fillOpacity={0.38}
+                      rx={2}
+                    />
+                    {showInternalFrag && hFI > 0 && (
+                      <rect
+                        x={bx}
+                        y={yFI}
+                        width={bw}
+                        height={Math.max(0, hFI)}
+                        fill="var(--fi)"
+                        fillOpacity={0.9}
+                      />
+                    )}
+                    <rect
+                      x={bx}
+                      y={yOcc}
+                      width={bw}
+                      height={Math.max(0, hOcc)}
+                      fill="var(--occ)"
+                      fillOpacity={0.9}
+                    />
+                  </>
+                ) : (
                   <rect
                     x={bx}
-                    y={yFI}
+                    y={padT}
                     width={bw}
-                    height={Math.max(0, hFI)}
-                    fill="var(--fi)"
-                    fillOpacity={0.9}
+                    height={plotH}
+                    rx={2}
+                    fill="currentColor"
+                    fillOpacity={0.04}
                   />
                 )}
-                <rect
-                  x={bx}
-                  y={yOcc}
-                  width={bw}
-                  height={Math.max(0, hOcc)}
-                  fill="var(--occ)"
-                  fillOpacity={0.9}
-                />
                 <title>
-                  {`t=${formatDeci(s.tDeci)}s | Ocupado: ${s.occ}K (${s.occPct.toFixed(1)}%) | Libre: ${s.freeMem}K (${s.freePct.toFixed(1)}%) | FI: ${s.fi}K (${s.fiPct.toFixed(1)}%) | FE: ${s.fe}K (${s.fePct.toFixed(1)}%)`}
+                  {isRevealed
+                    ? `${pointText(s)} | Ocupado: ${s.occ}K (${s.occPct.toFixed(1)}%) | Libre: ${s.freeMem}K (${s.freePct.toFixed(1)}%) | FI: ${s.fi}K (${s.fiPct.toFixed(1)}%) | FE: ${s.fe}K (${s.fePct.toFixed(1)}%)`
+                    : `${pointText(s)} (pendiente — clic para avanzar aquí)`}
                 </title>
                 {showTick && (
                   <text
@@ -235,25 +263,27 @@ export function EvolutionChart({
                     textAnchor="middle"
                     fontSize="9.5"
                     fill="currentColor"
-                    fillOpacity={isSel ? 1 : 0.6}
+                    fillOpacity={isSel ? 1 : isRevealed ? 0.6 : 0.35}
                     fontWeight={isSel ? 700 : 400}
                     fontFamily="var(--font-mono)"
                   >
-                    {formatDeci(s.tDeci)}
+                    {s.label ?? formatDeci(s.tDeci)}
                   </text>
                 )}
               </g>
             );
           })}
 
-          <polyline
-            fill="none"
-            stroke="var(--fe)"
-            strokeWidth={2.2}
-            strokeDasharray="4,2"
-            points={fePts.join(' ')}
-            pointerEvents="none"
-          />
+          {fePts.length >= 2 && (
+            <polyline
+              fill="none"
+              stroke="var(--fe)"
+              strokeWidth={2.2}
+              strokeDasharray="4,2"
+              points={fePts.join(' ')}
+              pointerEvents="none"
+            />
+          )}
         </svg>
       </div>
 

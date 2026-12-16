@@ -5,6 +5,8 @@ interface FixedGanttProps {
   parts: FixedPartitionSchedule[];
   maxDeci: number;
   currentDeci: number;
+  revealedDeci?: number;
+  timeLabel?: string;
   onSelectDeci: (deci: number) => void;
 }
 
@@ -12,10 +14,17 @@ export function FixedGantt({
   parts,
   maxDeci,
   currentDeci,
+  revealedDeci,
+  timeLabel,
   onSelectDeci,
 }: FixedGanttProps) {
   const safeMax = Math.max(1, maxDeci);
-  const cursorPct = (currentDeci / safeMax) * 100;
+  const effectiveRevealed =
+    revealedDeci !== undefined ? Math.max(0, Math.min(revealedDeci, safeMax)) : safeMax;
+  const cursorPct =
+    revealedDeci !== undefined
+      ? (effectiveRevealed / safeMax) * 100
+      : (currentDeci / safeMax) * 100;
 
   let minSegDeci = safeMax;
   parts.forEach((p) => {
@@ -33,7 +42,9 @@ export function FixedGantt({
         <span className="font-bold uppercase tracking-wider text-muted">
           Línea de Tiempo por Partición
         </span>
-        <span className="font-mono text-muted">t = {formatDeci(currentDeci)}s</span>
+        <span className="font-mono text-muted">
+          {timeLabel ?? `t = ${formatDeci(currentDeci)}s`}
+        </span>
       </div>
 
       <div className="overflow-x-auto studio-scroll pb-1">
@@ -45,8 +56,11 @@ export function FixedGantt({
               </span>
               <div className="relative flex-1 h-7 rounded-lg bg-subtle border border-hairline overflow-hidden">
                 {p.schedule.map((seg, i) => {
+                  if (seg.startDeci >= effectiveRevealed) return null;
+                  const visEnd = Math.min(seg.endDeci, effectiveRevealed);
+                  if (visEnd <= seg.startDeci) return null;
                   const left = (seg.startDeci / safeMax) * 100;
-                  const width = ((seg.endDeci - seg.startDeci) / safeMax) * 100;
+                  const width = ((visEnd - seg.startDeci) / safeMax) * 100;
                   return (
                     <button
                       key={`${seg.jobId}-${seg.startDeci}-${i}`}

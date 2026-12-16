@@ -1,6 +1,12 @@
 import { useMemo } from 'react';
 import { simulateFixedMemory } from '../../../engines/fixedMemory';
-import type { FixedConfig, FixedFitAlgo, MemoryJobInput } from '../../../types/simulation';
+import type {
+  FixedConfig,
+  FixedFitAlgo,
+  FixedSimResult,
+  FixedSnapshot,
+  MemoryJobInput,
+} from '../../../types/simulation';
 import { formatDeci } from '../../../utils/colors';
 import { ResponsiveTable } from '../../common/ResponsiveTable';
 import { FixedMemoryMap } from './FixedMemoryMap';
@@ -8,7 +14,7 @@ import { FixedMemoryMap } from './FixedMemoryMap';
 interface FixedCompareViewProps {
   config: FixedConfig;
   jobs: MemoryJobInput[];
-  activeTimeDeci: number;
+  playbackIndex: number;
 }
 
 const ALGOS: Array<{ key: FixedFitAlgo; label: string }> = [
@@ -17,10 +23,37 @@ const ALGOS: Array<{ key: FixedFitAlgo; label: string }> = [
   { key: 'worst', label: 'Peor Ajuste' },
 ];
 
+function buildInitialFixedSnapshot(sim: FixedSimResult): FixedSnapshot {
+  const freeMem = Math.max(0, sim.totalMem - sim.osSize);
+  return {
+    tDeci: -1,
+    partStates: sim.parts.map((p) => ({
+      name: p.name,
+      size: p.size,
+      base: p.base,
+      jobId: null,
+      jobSize: 0,
+      colorIdx: -1,
+      fi: 0,
+    })),
+    singleQ: [],
+    waitCnt: 0,
+    occ: sim.osSize,
+    occPct: sim.totalMem > 0 ? (sim.osSize / sim.totalMem) * 100 : 0,
+    freeMem,
+    freePct: sim.totalMem > 0 ? (freeMem / sim.totalMem) * 100 : 0,
+    fi: 0,
+    fiPct: 0,
+    fe: 0,
+    fePct: 0,
+    events: [],
+  };
+}
+
 export function FixedCompareView({
   config,
   jobs,
-  activeTimeDeci,
+  playbackIndex,
 }: FixedCompareViewProps) {
   const sims = useMemo(
     () =>
@@ -34,6 +67,19 @@ export function FixedCompareView({
   const bestReturn = Math.min(...sims.map((s) => s.sim.avgReturn));
   const lowestFI = Math.min(...sims.map((s) => s.sim.avgFI));
 
+  const isInitial = playbackIndex === 0;
+  const headerLabel = isInitial
+    ? 'Inicio · Solo S.O.'
+    : `t = ${formatDeci(
+        Math.max(
+          0,
+          ...sims.map((s) => {
+            const idx = Math.min(playbackIndex - 1, s.sim.snapshots.length - 1);
+            return s.sim.snapshots[idx]?.tDeci ?? 0;
+          })
+        )
+      )}s`;
+
   return (
     <div className="space-y-4">
       {/* Comparador Visual Sincronizado Lado a Lado */}
@@ -41,7 +87,7 @@ export function FixedCompareView({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
-              Comparador Visual Sincronizado (t = {formatDeci(activeTimeDeci)}s)
+              Comparador Visual Sincronizado ({headerLabel})
             </h3>
             <p className="text-[11px] text-muted">
               Usa los controles temporales superiores para observar cómo asigna cada algoritmo en paralelo.
@@ -51,8 +97,9 @@ export function FixedCompareView({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {sims.map(({ key, label, sim }) => {
-            const snapIdx = Math.min(activeTimeDeci, sim.snapshots.length - 1);
-            const snap = sim.snapshots[snapIdx];
+            const snap = isInitial
+              ? buildInitialFixedSnapshot(sim)
+              : sim.snapshots[Math.min(playbackIndex - 1, sim.snapshots.length - 1)];
             const isActive = key === config.fitAlgo;
             const isOptimal = sim.avgReturn === bestReturn;
 

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FIXED_PRESETS } from '../../../data/presets';
 import { simulateFixedMemory } from '../../../engines/fixedMemory';
 import { usePlayback } from '../../../hooks/usePlayback';
 import type {
   FixedConfig,
   FixedFitAlgo,
+  FixedSnapshot,
   MemSchedPolicy,
   MemoryJobInput,
 } from '../../../types/simulation';
@@ -68,9 +69,16 @@ export function FixedModule({
   );
 
   const playback = usePlayback({
-    maxIndex: Math.max(0, sim.snapshots.length - 1),
+    maxIndex: sim.snapshots.length,
     enableKeyboard: active,
   });
+
+  const seekRef = useRef(playback.seek);
+  seekRef.current = playback.seek;
+
+  useEffect(() => {
+    seekRef.current(0);
+  }, [config, jobs]);
 
   useEffect(() => {
     if (!active) playback.stop();
@@ -175,11 +183,65 @@ export function FixedModule({
     }
   };
 
-  const snap = sim.snapshots[playback.index] ?? sim.snapshots[0];
+  const initialSnap: FixedSnapshot = useMemo(() => {
+    const freeMem = Math.max(0, sim.totalMem - sim.osSize);
+    return {
+      tDeci: -1,
+      partStates: sim.parts.map((p) => ({
+        name: p.name,
+        size: p.size,
+        base: p.base,
+        jobId: null,
+        jobSize: 0,
+        colorIdx: -1,
+        fi: 0,
+      })),
+      singleQ: [],
+      waitCnt: 0,
+      occ: sim.osSize,
+      occPct: sim.totalMem > 0 ? (sim.osSize / sim.totalMem) * 100 : 0,
+      freeMem,
+      freePct: sim.totalMem > 0 ? (freeMem / sim.totalMem) * 100 : 0,
+      fi: 0,
+      fiPct: 0,
+      fe: 0,
+      fePct: 0,
+      events: [
+        {
+          kind: 'idle',
+          text: `Estado inicial: solo el S.O. (${sim.osSize}K) reside en RAM. Presiona Reproducir o › para iniciar.`,
+        },
+      ],
+    };
+  }, [sim.osSize, sim.totalMem, sim.parts]);
+
+  const isInitial = playback.index === 0;
+  const isComplete = sim.snapshots.length > 0 && playback.index >= sim.snapshots.length;
+  const snap = isInitial ? initialSnap : (sim.snapshots[playback.index - 1] ?? initialSnap);
+  const timeLabel = isInitial ? 'Inicio (S.O.)' : `t=${formatDeci(snap.tDeci)}s`;
+
   const rejectedIds = useMemo(
     () => new Set(sim.jobs.filter((j) => j.rejected).map((j) => j.id)),
     [sim.jobs]
   );
+
+  const partialReturn = useMemo(() => {
+    if (isInitial) return { main: '—', sub: 'Sin iniciar' };
+    if (isComplete) {
+      return {
+        main: `${sim.avgReturn.toFixed(4)}s`,
+        sub: `TE ${sim.avgWait.toFixed(2)}s`,
+      };
+    }
+    const valid = sim.jobs.filter((j) => !j.rejected);
+    const done = valid.filter((j) => j.endDeci !== null && j.endDeci <= snap.tDeci);
+    if (!done.length) {
+      return { main: '—', sub: `0/${valid.length} fin.` };
+    }
+    const avg =
+      done.reduce((s, j) => s + (j.endDeci! - j.arrDeci), 0) / done.length / 10;
+    return { main: `${avg.toFixed(4)}s`, sub: `${done.length}/${valid.length} fin.` };
+  }, [isInitial, isComplete, sim.avgReturn, sim.avgWait, sim.jobs, snap.tDeci]);
 
   const kpis: KpiCardData[] = [
     {
@@ -221,12 +283,23 @@ export function FixedModule({
     {
       id: 'fx-ret',
       label: 'Retorno Medio',
-      main: `${sim.avgReturn.toFixed(4)}s`,
-      sub: `TE ${sim.avgWait.toFixed(2)}s`,
+      main: partialReturn.main,
+      sub: partialReturn.sub,
       accent: 'neutral',
       formulaKey: 'ret',
     },
   ];
+
+  const chartPoints = useMemo(
+    () => [{ ...initialSnap, label: 'S.O.' }, ...sim.snapshots],
+    [initialSnap, sim.snapshots]
+  );
+
+  const ganttRevealedDeci = isInitial
+    ? 0
+    : isComplete
+      ? sim.maxDeci
+      : Math.min(sim.maxDeci, snap.tDeci + 1);
 
   const timeRows =
     tableMode === 'events'
@@ -361,8 +434,8 @@ export function FixedModule({
 
         <TimelineBar
           index={playback.index}
-          maxIndex={Math.max(0, sim.snapshots.length - 1)}
-          currentLabel={`t=${formatDeci(snap.tDeci)}s`}
+          maxIndex={sim.snapshots.length}
+          currentLabel={timeLabel}
           maxLabel={`${formatDeci(sim.maxDeci)}s`}
           isPlaying={playback.isPlaying}
           speed={playback.speed}
@@ -382,7 +455,7 @@ export function FixedModule({
           }}
         />
 
-        <EventNarrator timeLabel={`t=${formatDeci(snap.tDeci)}s`} events={snap.events} />
+        <EventNarrator timeLabel={timeLabel} events={snap.events} />
 
         {subView === 'live' && (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
@@ -412,21 +485,24 @@ export function FixedModule({
 
             <div className="xl:col-span-7 bg-surface border border-hairline rounded-2xl p-4 space-y-4">
               <EvolutionChart
-                snapshots={sim.snapshots}
+                snapshots={chartPoints}
                 totalMem={sim.totalMem}
                 unit={unit}
                 onChangeUnit={setUnit}
                 activeIdx={playback.index}
+                revealedIdx={playback.index}
                 onSelect={playback.seek}
               />
 
               <FixedGantt
                 parts={sim.parts}
                 maxDeci={sim.maxDeci}
-                currentDeci={snap.tDeci}
+                currentDeci={isInitial ? 0 : snap.tDeci}
+                revealedDeci={ganttRevealedDeci}
+                timeLabel={timeLabel}
                 onSelectDeci={(d) => {
                   const idx = sim.snapshots.findIndex((x) => x.tDeci === d);
-                  if (idx >= 0) playback.seek(idx);
+                  if (idx >= 0) playback.seek(idx + 1);
                 }}
               />
             </div>
@@ -453,7 +529,7 @@ export function FixedModule({
                       key={`${tr.startDeci}-${tr.endDeci}`}
                       type="button"
                       onClick={() => {
-                        playback.seek(idx);
+                        playback.seek(idx >= 0 ? idx + 1 : 0);
                         setSubView('live');
                       }}
                       className="min-w-[140px] text-left rounded-xl border border-hairline bg-subtle p-2.5 hover:border-accent transition-colors shrink-0"
@@ -606,7 +682,7 @@ export function FixedModule({
           <FixedCompareView
             config={config}
             jobs={jobs}
-            activeTimeDeci={snap.tDeci}
+            playbackIndex={playback.index}
           />
         )}
       </div>

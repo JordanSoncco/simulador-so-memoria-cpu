@@ -39,14 +39,14 @@ export function CpuModule({
 
   const playback = usePlayback({
     maxIndex: sim.totalTime,
-    initialIndex: sim.totalTime,
+    initialIndex: 0,
     baseIntervalMs: 320,
     enableKeyboard: active,
   });
 
-  // Al cambiar política, quantum o procesos, mostrar el Gantt completo listo para analizar
+  // Al cambiar política, quantum o procesos, reiniciar a t=0 para iniciar desde 0%
   useEffect(() => {
-    playback.seek(sim.totalTime);
+    playback.seek(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [algo, safeQ, procs]);
 
@@ -117,36 +117,69 @@ export function CpuModule({
         },
       ];
 
+  const liveMetrics = useMemo(() => {
+    const t = playback.index;
+    const slice = sim.ticks.slice(0, t);
+    const busy = slice.filter((tk) => tk.id !== null).length;
+    const cpuUtil = t > 0 ? (busy / t) * 100 : 0;
+
+    let switches = 0;
+    let lastProc: string | null = null;
+    for (const tk of slice) {
+      if (tk.id && lastProc && tk.id !== lastProc) switches += 1;
+      if (tk.id) lastProc = tk.id;
+    }
+
+    const finished = sim.results.filter((p) => p.end !== null && p.end <= t);
+    const allDone = t >= sim.totalTime && sim.results.length > 0;
+    const avgTR = finished.length
+      ? (finished.reduce((s, p) => s + p.tr, 0) / finished.length).toFixed(2)
+      : '—';
+    const avgTE = finished.length
+      ? (finished.reduce((s, p) => s + p.te, 0) / finished.length).toFixed(2)
+      : '—';
+
+    return {
+      cpuUtil,
+      switches,
+      avgTR,
+      avgTE,
+      finCount: finished.length,
+      totalCount: sim.results.length,
+      allDone,
+    };
+  }, [playback.index, sim]);
+
   const kpis: KpiCardData[] = [
     {
       id: 'cpu-tr',
       label: 'Retorno Prom. (TR̄)',
-      main: sim.avgTR.toFixed(2),
-      sub: 'u.t.',
+      main: liveMetrics.avgTR,
+      sub: liveMetrics.allDone ? 'u.t.' : `${liveMetrics.finCount}/${liveMetrics.totalCount} fin.`,
       accent: 'occ',
       formulaKey: 'ret',
     },
     {
       id: 'cpu-te',
       label: 'Espera Prom. (TĒ)',
-      main: sim.avgTE.toFixed(2),
-      sub: 'u.t.',
+      main: liveMetrics.avgTE,
+      sub: liveMetrics.allDone ? 'u.t.' : `${liveMetrics.finCount}/${liveMetrics.totalCount} fin.`,
       accent: 'free',
       formulaKey: 'wait',
     },
     {
       id: 'cpu-util',
       label: 'Uso de CPU',
-      main: `${sim.cpuUtil.toFixed(1)}%`,
-      sub: `${sim.totalTime} u.t.`,
+      main: `${liveMetrics.cpuUtil.toFixed(1)}%`,
+      sub: `${playback.index}/${sim.totalTime} u.t.`,
       accent: 'free',
-      progressPct: sim.cpuUtil,
+      progressPct: liveMetrics.cpuUtil,
       formulaKey: 'cpuUtil',
     },
     {
       id: 'cpu-ctx',
       label: 'Cambios Ctx',
-      main: String(sim.switches),
+      main: String(liveMetrics.switches),
       sub: algo === 'RR' ? `RR (q=${safeQ})` : algo,
       accent: 'neutral',
       formulaKey: 'switches',

@@ -15,8 +15,14 @@ function buildSumSeries(values: number[]): string {
 
 export function CpuMetricsAndFormulas({ sim, currentTime }: CpuMetricsAndFormulasProps) {
   const n = sim.results.length;
-  const trSeries = buildSumSeries(sim.results.map((r) => r.tr));
-  const teSeries = buildSumSeries(sim.results.map((r) => r.te));
+  const finished = sim.results.filter((p) => p.end !== null && p.end <= currentTime);
+  const finCount = finished.length;
+  const sumTR = finished.reduce((s, p) => s + p.tr, 0);
+  const sumTE = finished.reduce((s, p) => s + p.te, 0);
+  const avgTR = finCount > 0 ? sumTR / finCount : 0;
+  const avgTE = finCount > 0 ? sumTE / finCount : 0;
+  const trSeries = buildSumSeries(finished.map((r) => r.tr));
+  const teSeries = buildSumSeries(finished.map((r) => r.te));
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
@@ -27,7 +33,7 @@ export function CpuMetricsAndFormulas({ sim, currentTime }: CpuMetricsAndFormula
             Cuadro de Métricas por Proceso
           </h3>
           <span className="font-mono text-[11px] text-muted">
-            #P = {n} procesos
+            {finCount}/{n} finalizados · t={currentTime} u.t.
           </span>
         </div>
 
@@ -67,13 +73,13 @@ export function CpuMetricsAndFormulas({ sim, currentTime }: CpuMetricsAndFormula
                     {p.burst}
                   </td>
                   <td data-label="T.F." className="py-1.5 px-2 font-semibold text-ink">
-                    {p.end ?? '—'}
+                    {finishedAtClock ? p.end : '—'}
                   </td>
                   <td data-label="T.R." className="py-1.5 px-2 font-bold text-occ">
-                    {p.tr}
+                    {finishedAtClock ? p.tr : '—'}
                   </td>
                   <td data-label="T.E." className="py-1.5 px-2 font-bold text-free">
-                    {p.te}
+                    {finishedAtClock ? p.te : '—'}
                   </td>
                 </tr>
               );
@@ -86,12 +92,14 @@ export function CpuMetricsAndFormulas({ sim, currentTime }: CpuMetricsAndFormula
               </th>
               <td className="py-2 px-2 text-muted">—</td>
               <td className="py-2 px-2 text-ink">{sim.sumBurst}</td>
-              <td className="py-2 px-2 text-muted">{sim.totalTime} u.t.</td>
+              <td className="py-2 px-2 text-muted">
+                {currentTime}/{sim.totalTime} u.t.
+              </td>
               <td className="py-2 px-2 text-occ">
-                Σ={sim.sumTR} · {sim.avgTR.toFixed(2)}
+                {finCount > 0 ? `Σ=${sumTR} · ${avgTR.toFixed(2)}` : '—'}
               </td>
               <td className="py-2 px-2 text-free">
-                Σ={sim.sumTE} · {sim.avgTE.toFixed(2)}
+                {finCount > 0 ? `Σ=${sumTE} · ${avgTE.toFixed(2)}` : '—'}
               </td>
             </tr>
           </tfoot>
@@ -114,47 +122,58 @@ export function CpuMetricsAndFormulas({ sim, currentTime }: CpuMetricsAndFormula
             </div>
           </div>
 
-          {/* Fracción Retorno Promedio */}
-          <div className="rounded-xl bg-subtle/70 border border-hairline p-3 space-y-1.5">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-muted">
-              Retorno Promedio (TR̄ = Σ T.R. / #P)
+          {finCount === 0 ? (
+            <div className="rounded-xl bg-subtle/70 border border-hairline p-3.5 text-xs text-muted leading-relaxed">
+              Simulación en <strong className="font-mono text-ink">t = {currentTime} u.t.</strong>{' '}
+              Presiona <strong className="text-ink">Reproducir</strong> o{' '}
+              <strong className="text-ink">Terminar</strong> para calcular las sumatorias y
+              promedios conforme finalicen los procesos.
             </div>
-            <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-ink">
-              <span className="font-bold text-occ">TR̄ =</span>
-              <div className="inline-flex flex-col items-center leading-tight">
-                <span className="px-1.5 pb-0.5 border-b border-ink/50">{trSeries}</span>
-                <span className="pt-0.5 text-[11px] text-muted">{n}</span>
+          ) : (
+            <>
+              {/* Fracción Retorno Promedio */}
+              <div className="rounded-xl bg-subtle/70 border border-hairline p-3 space-y-1.5">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                  Retorno Promedio (TR̄ = Σ T.R. / {finCount === n ? '#P' : `${finCount} fin.`})
+                </div>
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-ink">
+                  <span className="font-bold text-occ">TR̄ =</span>
+                  <div className="inline-flex flex-col items-center leading-tight">
+                    <span className="px-1.5 pb-0.5 border-b border-ink/50">{trSeries}</span>
+                    <span className="pt-0.5 text-[11px] text-muted">{finCount}</span>
+                  </div>
+                  <span>=</span>
+                  <div className="inline-flex flex-col items-center leading-tight">
+                    <span className="px-1.5 pb-0.5 border-b border-ink/50">{sumTR}</span>
+                    <span className="pt-0.5 text-[11px] text-muted">{finCount}</span>
+                  </div>
+                  <span>=</span>
+                  <span className="font-bold text-occ">{avgTR.toFixed(2)} u.t.</span>
+                </div>
               </div>
-              <span>=</span>
-              <div className="inline-flex flex-col items-center leading-tight">
-                <span className="px-1.5 pb-0.5 border-b border-ink/50">{sim.sumTR}</span>
-                <span className="pt-0.5 text-[11px] text-muted">{n}</span>
-              </div>
-              <span>=</span>
-              <span className="font-bold text-occ">{sim.avgTR.toFixed(2)} u.t.</span>
-            </div>
-          </div>
 
-          {/* Fracción Espera Promedio */}
-          <div className="rounded-xl bg-subtle/70 border border-hairline p-3 space-y-1.5">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-muted">
-              Espera Promedio (TĒ = Σ T.E. / #P)
-            </div>
-            <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-ink">
-              <span className="font-bold text-free">TĒ =</span>
-              <div className="inline-flex flex-col items-center leading-tight">
-                <span className="px-1.5 pb-0.5 border-b border-ink/50">{teSeries}</span>
-                <span className="pt-0.5 text-[11px] text-muted">{n}</span>
+              {/* Fracción Espera Promedio */}
+              <div className="rounded-xl bg-subtle/70 border border-hairline p-3 space-y-1.5">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                  Espera Promedio (TĒ = Σ T.E. / {finCount === n ? '#P' : `${finCount} fin.`})
+                </div>
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-ink">
+                  <span className="font-bold text-free">TĒ =</span>
+                  <div className="inline-flex flex-col items-center leading-tight">
+                    <span className="px-1.5 pb-0.5 border-b border-ink/50">{teSeries}</span>
+                    <span className="pt-0.5 text-[11px] text-muted">{finCount}</span>
+                  </div>
+                  <span>=</span>
+                  <div className="inline-flex flex-col items-center leading-tight">
+                    <span className="px-1.5 pb-0.5 border-b border-ink/50">{sumTE}</span>
+                    <span className="pt-0.5 text-[11px] text-muted">{finCount}</span>
+                  </div>
+                  <span>=</span>
+                  <span className="font-bold text-free">{avgTE.toFixed(2)} u.t.</span>
+                </div>
               </div>
-              <span>=</span>
-              <div className="inline-flex flex-col items-center leading-tight">
-                <span className="px-1.5 pb-0.5 border-b border-ink/50">{sim.sumTE}</span>
-                <span className="pt-0.5 text-[11px] text-muted">{n}</span>
-              </div>
-              <span>=</span>
-              <span className="font-bold text-free">{sim.avgTE.toFixed(2)} u.t.</span>
-            </div>
-          </div>
+            </>
+          )}
         </div>
 
         {/* 2 tarjetas destacadas de promedio */}
@@ -164,7 +183,8 @@ export function CpuMetricsAndFormulas({ sim, currentTime }: CpuMetricsAndFormula
               Retorno Prom. (TR̄)
             </div>
             <div className="font-mono text-lg font-bold text-occ tabular-nums">
-              {sim.avgTR.toFixed(2)} <span className="text-xs font-medium text-muted">u.t.</span>
+              {finCount > 0 ? avgTR.toFixed(2) : '—'}{' '}
+              <span className="text-xs font-medium text-muted">u.t.</span>
             </div>
           </div>
           <div className="rounded-xl border border-free/30 bg-free/5 px-3 py-2.5">
@@ -172,7 +192,8 @@ export function CpuMetricsAndFormulas({ sim, currentTime }: CpuMetricsAndFormula
               Espera Prom. (TĒ)
             </div>
             <div className="font-mono text-lg font-bold text-free tabular-nums">
-              {sim.avgTE.toFixed(2)} <span className="text-xs font-medium text-muted">u.t.</span>
+              {finCount > 0 ? avgTE.toFixed(2) : '—'}{' '}
+              <span className="text-xs font-medium text-muted">u.t.</span>
             </div>
           </div>
         </div>

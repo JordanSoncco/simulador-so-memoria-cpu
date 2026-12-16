@@ -3,6 +3,7 @@ import { simulateDynamicTemporal } from '../../../engines/dynamicMemory';
 import { usePlayback } from '../../../hooks/usePlayback';
 import type {
   DynamicFitAlgo,
+  DynamicSnapshot,
   DynamicTemporalConfig,
   DynamicTemporalResult,
   MemoryJobInput,
@@ -42,7 +43,88 @@ export function DynamicTemporalView({
   const [unit, setUnit] = useState<'pct' | 'kb'>('pct');
   const [tableMode, setTableMode] = useState<'events' | 'ticks'>('events');
 
-  const snap = sim.snapshots[playback.index] ?? sim.snapshots[0];
+  const initialSnap: DynamicSnapshot = useMemo(() => {
+    const freeMem = Math.max(0, sim.totalMem - sim.osSize);
+    const blocks: DynamicSnapshot['blocks'] = [];
+    if (sim.osSize > 0) {
+      blocks.push({
+        name: 'S.O.',
+        base: 0,
+        size: sim.osSize,
+        status: 'allocated',
+        colorIdx: -1,
+        isOS: true,
+      });
+    }
+    if (freeMem > 0) {
+      blocks.push({
+        name: 'Libre',
+        base: sim.osSize,
+        size: freeMem,
+        status: 'free',
+        colorIdx: -1,
+      });
+    }
+    return {
+      tDeci: -1,
+      blocks,
+      wait: [],
+      holeCount: freeMem > 0 ? 1 : 0,
+      blocked: false,
+      occ: sim.osSize,
+      occPct: sim.totalMem > 0 ? (sim.osSize / sim.totalMem) * 100 : 0,
+      freeMem,
+      freePct: sim.totalMem > 0 ? (freeMem / sim.totalMem) * 100 : 0,
+      fi: 0,
+      fiPct: 0,
+      fe: 0,
+      fePct: 0,
+      note: 'Solo S.O. en memoria',
+      events: [
+        {
+          kind: 'idle',
+          text: `Estado inicial: solo el S.O. (${sim.osSize}K) reside en RAM. Presiona Reproducir o › para iniciar.`,
+        },
+      ],
+    };
+  }, [sim.osSize, sim.totalMem]);
+
+  const isInitial = playback.index === 0;
+  const isComplete = sim.snapshots.length > 0 && playback.index >= sim.snapshots.length;
+  const snap = isInitial ? initialSnap : (sim.snapshots[playback.index - 1] ?? initialSnap);
+  const timeLabel = isInitial ? 'Inicio (S.O.)' : `t=${formatDeci(snap.tDeci)}s`;
+
+  const partialReturn = useMemo(() => {
+    if (isInitial) return { main: '—', sub: 'Sin iniciar' };
+    if (isComplete) {
+      return {
+        main: `${sim.avgReturn.toFixed(3)}s`,
+        sub: `${snap.holeCount} hueco(s)`,
+      };
+    }
+    const valid = sim.jobs.filter((j) => !j.rejected);
+    const done = valid.filter((j) => j.endDeci !== null && j.endDeci <= snap.tDeci);
+    if (!done.length) {
+      return { main: '—', sub: `0/${valid.length} fin. · ${snap.holeCount}h` };
+    }
+    const avg =
+      done.reduce((s, j) => s + (j.endDeci! - j.arrDeci), 0) / done.length / 10;
+    return {
+      main: `${avg.toFixed(3)}s`,
+      sub: `${done.length}/${valid.length} fin. · ${snap.holeCount}h`,
+    };
+  }, [isInitial, isComplete, sim.avgReturn, sim.jobs, snap.tDeci, snap.holeCount]);
+
+  const chartPoints = useMemo(
+    () => [{ ...initialSnap, label: 'S.O.' }, ...sim.snapshots],
+    [initialSnap, sim.snapshots]
+  );
+
+  const ganttRevealedDeci = isInitial
+    ? 0
+    : isComplete
+      ? sim.maxDeci
+      : Math.min(sim.maxDeci, snap.tDeci + 1);
 
   const timeRows = useMemo(() => {
     return tableMode === 'events'
@@ -96,8 +178,8 @@ export function DynamicTemporalView({
     {
       id: 'dt-ret',
       label: 'Retorno Medio',
-      main: `${sim.avgReturn.toFixed(3)}s`,
-      sub: `${snap.holeCount} hueco(s)`,
+      main: partialReturn.main,
+      sub: partialReturn.sub,
       accent: 'neutral',
       formulaKey: 'ret',
     },
@@ -117,8 +199,8 @@ export function DynamicTemporalView({
 
       <TimelineBar
         index={playback.index}
-        maxIndex={Math.max(0, sim.snapshots.length - 1)}
-        currentLabel={`t=${formatDeci(snap.tDeci)}s`}
+        maxIndex={sim.snapshots.length}
+        currentLabel={timeLabel}
         maxLabel={`${formatDeci(sim.maxDeci)}s`}
         isPlaying={playback.isPlaying}
         speed={playback.speed}
@@ -138,7 +220,7 @@ export function DynamicTemporalView({
         }}
       />
 
-      <EventNarrator timeLabel={`t=${formatDeci(snap.tDeci)}s`} events={snap.events} />
+      <EventNarrator timeLabel={timeLabel} events={snap.events} />
 
       {subView === 'live' && (
         <div className="space-y-4">
@@ -186,7 +268,7 @@ export function DynamicTemporalView({
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
             <div className="xl:col-span-4 bg-surface border border-hairline rounded-2xl p-4 space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
-                Distribución en t={formatDeci(snap.tDeci)}s
+                Distribución en {timeLabel}
               </h3>
               <MemoryDonut
                 total={sim.totalMem}
@@ -202,18 +284,19 @@ export function DynamicTemporalView({
                 </div>
                 <div className="bg-subtle border border-hairline rounded-xl px-3 py-2 flex items-center justify-between">
                   <span className="font-sans text-muted">Compact.:</span>
-                  <strong className="text-ink">{sim.compactions}</strong>
+                  <strong className="text-ink">{isInitial ? 0 : sim.compactions}</strong>
                 </div>
               </div>
             </div>
 
             <div className="xl:col-span-8 bg-surface border border-hairline rounded-2xl p-4">
               <EvolutionChart
-                snapshots={sim.snapshots}
+                snapshots={chartPoints}
                 totalMem={sim.totalMem}
                 unit={unit}
                 onChangeUnit={setUnit}
                 activeIdx={playback.index}
+                revealedIdx={playback.index}
                 onSelect={playback.seek}
                 showInternalFrag={false}
                 title="Evolución de Ocupación y Fragmentación Externa"
@@ -226,10 +309,12 @@ export function DynamicTemporalView({
               jobs={sim.jobs}
               snapshots={sim.snapshots}
               maxDeci={sim.maxDeci}
-              currentDeci={snap.tDeci}
+              currentDeci={isInitial ? 0 : snap.tDeci}
+              revealedDeci={ganttRevealedDeci}
+              timeLabel={timeLabel}
               onSelectDeci={(d) => {
                 const idx = sim.snapshots.findIndex((x) => x.tDeci === d);
-                if (idx >= 0) playback.seek(idx);
+                if (idx >= 0) playback.seek(idx + 1);
               }}
             />
           </div>
@@ -256,7 +341,7 @@ export function DynamicTemporalView({
                     key={`${tr.startDeci}-${tr.endDeci}`}
                     type="button"
                     onClick={() => {
-                      playback.seek(idx >= 0 ? idx : 0);
+                      playback.seek(idx >= 0 ? idx + 1 : 0);
                       setSubView('live');
                     }}
                     className="min-w-[152px] text-left rounded-xl border border-hairline bg-subtle p-2.5 hover:border-accent transition-colors shrink-0"
@@ -421,12 +506,13 @@ export function DynamicTemporalView({
         <div className="space-y-4">
           <div className="bg-surface border border-hairline rounded-2xl p-4 space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
-              Comparador Visual Sincronizado 3-en-1 (t = {formatDeci(snap.tDeci)}s)
+              Comparador Visual Sincronizado 3-en-1 ({timeLabel})
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
               {compareSims.map(({ key, label, result }) => {
-                const s =
-                  result.snapshots[Math.min(playback.index, result.snapshots.length - 1)];
+                const s = isInitial
+                  ? initialSnap
+                  : result.snapshots[Math.min(playback.index - 1, result.snapshots.length - 1)];
                 const isActive = key === config.fitAlgo;
                 return (
                   <div

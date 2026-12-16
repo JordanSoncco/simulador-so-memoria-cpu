@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DYNAMIC_PRESETS } from '../../../data/presets';
 import { simulateDynamicTemporal } from '../../../engines/dynamicMemory';
 import { usePlayback } from '../../../hooks/usePlayback';
@@ -56,9 +56,16 @@ export function DynamicModule({
   );
 
   const playback = usePlayback({
-    maxIndex: Math.max(0, tempSim.snapshots.length - 1),
+    maxIndex: tempSim.snapshots.length,
     enableKeyboard: active,
   });
+
+  const seekRef = useRef(playback.seek);
+  seekRef.current = playback.seek;
+
+  useEffect(() => {
+    seekRef.current(0);
+  }, [tempConfig, jobs]);
 
   useEffect(() => {
     if (!active) playback.stop();

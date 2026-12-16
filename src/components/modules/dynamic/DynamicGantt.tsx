@@ -7,6 +7,8 @@ interface DynamicGanttProps {
   snapshots: DynamicSnapshot[];
   maxDeci: number;
   currentDeci: number;
+  revealedDeci?: number;
+  timeLabel?: string;
   onSelectDeci: (deci: number) => void;
 }
 
@@ -24,10 +26,17 @@ export function DynamicGantt({
   snapshots,
   maxDeci,
   currentDeci,
+  revealedDeci,
+  timeLabel,
   onSelectDeci,
 }: DynamicGanttProps) {
   const safeMax = Math.max(1, maxDeci);
-  const cursorPct = (currentDeci / safeMax) * 100;
+  const effectiveRevealed =
+    revealedDeci !== undefined ? Math.max(0, Math.min(revealedDeci, safeMax)) : safeMax;
+  const cursorPct =
+    revealedDeci !== undefined
+      ? (effectiveRevealed / safeMax) * 100
+      : (currentDeci / safeMax) * 100;
 
   const { jobRows, minTrackPx } = useMemo(() => {
     const sortedJobs = [...jobs].sort((a, b) => a.ord - b.ord);
@@ -109,7 +118,9 @@ export function DynamicGantt({
             <span className="w-2.5 h-2.5 rounded-xs bg-fe/25 border border-fe/60 inline-block" />{' '}
             Bloqueado FE
           </span>
-          <span className="font-mono text-muted">t = {formatDeci(currentDeci)}s</span>
+          <span className="font-mono text-muted">
+            {timeLabel ?? `t = ${formatDeci(currentDeci)}s`}
+          </span>
         </div>
       </div>
 
@@ -131,8 +142,11 @@ export function DynamicGantt({
               ) : (
                 <div className="relative flex-1 h-7 rounded-lg bg-subtle border border-hairline overflow-hidden">
                   {segments.map((seg, i) => {
+                    if (seg.startDeci >= effectiveRevealed) return null;
+                    const visEnd = Math.min(seg.endDeci, effectiveRevealed);
+                    if (visEnd <= seg.startDeci) return null;
                     const left = (seg.startDeci / safeMax) * 100;
-                    const width = ((seg.endDeci - seg.startDeci) / safeMax) * 100;
+                    const width = ((visEnd - seg.startDeci) / safeMax) * 100;
                     const estPx = (width / 100) * minTrackPx;
                     const rangeLabel = `${formatDeci(seg.startDeci)}s → ${formatDeci(seg.endDeci)}s`;
 

@@ -4,7 +4,6 @@ import {
   Download,
   HardDrive,
   Layers,
-  LayoutGrid,
   Maximize2,
   Minimize2,
   Monitor,
@@ -30,7 +29,6 @@ interface HeaderProps {
 const MODULES: Array<{ id: ModuleId; label: string; shortLabel: string; icon: typeof Layers }> = [
   { id: 'fixed', label: 'Particiones Fijas', shortLabel: 'Fijas', icon: Layers },
   { id: 'dynamic', label: 'Particiones Dinámicas', shortLabel: 'Dinámicas', icon: HardDrive },
-  { id: 'paging', label: 'Paginación', shortLabel: 'Pagin.', icon: LayoutGrid },
   { id: 'cpu', label: 'Planificación CPU', shortLabel: 'CPU', icon: Cpu },
 ];
 

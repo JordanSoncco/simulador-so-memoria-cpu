@@ -14,6 +14,7 @@ import { MemoryDonut } from '../../common/MemoryDonut';
 import { ResponsiveTable } from '../../common/ResponsiveTable';
 import { TimelineBar } from '../../common/TimelineBar';
 import { KpiStrip, type KpiCardData } from '../../layout/KpiStrip';
+import { DynamicGantt } from './DynamicGantt';
 import { DynamicMemoryBar } from './DynamicMemoryBar';
 
 interface DynamicTemporalViewProps {
@@ -187,7 +188,7 @@ export function DynamicTemporalView({
               </div>
             </div>
 
-            <div className="xl:col-span-8 bg-surface border border-hairline rounded-2xl p-4">
+            <div className="xl:col-span-8 bg-surface border border-hairline rounded-2xl p-4 space-y-4">
               <EvolutionChart
                 snapshots={sim.snapshots}
                 totalMem={sim.totalMem}
@@ -197,6 +198,17 @@ export function DynamicTemporalView({
                 onSelect={playback.seek}
                 showInternalFrag={false}
                 title="Evolución de Ocupación y Fragmentación Externa"
+              />
+
+              <DynamicGantt
+                jobs={sim.jobs}
+                snapshots={sim.snapshots}
+                maxDeci={sim.maxDeci}
+                currentDeci={snap.tDeci}
+                onSelectDeci={(d) => {
+                  const idx = sim.snapshots.findIndex((x) => x.tDeci === d);
+                  if (idx >= 0) playback.seek(idx);
+                }}
               />
             </div>
           </div>

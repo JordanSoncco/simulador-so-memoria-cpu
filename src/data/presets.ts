@@ -22,7 +22,6 @@ export const FIXED_PRESETS: Record<'taller1' | 'fixedRR' | 'fixed15', FixedPrese
     partSizes: [4, 10, 16],
     fitAlgo: 'best',
     schedPolicy: 'FCFS',
-    queueMode: 'per_partition',
     quantumDeci: 3,
     jobs: [
       { id: 1, size: 4, durDeci: 3, arrDeci: 0 },
@@ -39,7 +38,6 @@ export const FIXED_PRESETS: Record<'taller1' | 'fixedRR' | 'fixed15', FixedPrese
     partSizes: [6, 12, 18],
     fitAlgo: 'best',
     schedPolicy: 'RR',
-    queueMode: 'single',
     quantumDeci: 3,
     jobs: [
       { id: 1, size: 5, durDeci: 7, arrDeci: 0 },
@@ -56,7 +54,6 @@ export const FIXED_PRESETS: Record<'taller1' | 'fixedRR' | 'fixed15', FixedPrese
     partSizes: [4, 10, 16],
     fitAlgo: 'best',
     schedPolicy: 'SJF',
-    queueMode: 'single',
     quantumDeci: 3,
     jobs: [3, 6, 9, 14, 4, 12, 8, 15, 5, 10, 7, 16, 2, 11, 13].map((sz, i) => ({
       id: i + 1,

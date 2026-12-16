@@ -3,7 +3,6 @@ export type ModuleId = 'fixed' | 'dynamic' | 'cpu';
 export type FixedFitAlgo = 'best' | 'first' | 'worst';
 export type DynamicFitAlgo = 'first' | 'best' | 'worst';
 export type MemSchedPolicy = 'FCFS' | 'SJF' | 'SRTF' | 'RR';
-export type FixedQueueMode = 'per_partition' | 'single';
 
 export type EventKind =
   | 'arrive'
@@ -35,7 +34,6 @@ export interface FixedConfig {
   partSizes: number[];
   fitAlgo: FixedFitAlgo;
   schedPolicy: MemSchedPolicy;
-  queueMode: FixedQueueMode;
   quantumDeci: number;
 }
 
@@ -47,7 +45,6 @@ export interface FixedPartitionState {
   jobSize: number;
   colorIdx: number;
   fi: number;
-  q: number[];
 }
 
 export interface FixedSnapshot {
@@ -116,7 +113,6 @@ export interface FixedSimResult {
   avgFIPct: number;
   avgFE: number;
   avgFEPct: number;
-  queueMode: FixedQueueMode;
 }
 
 /* =========================================================================

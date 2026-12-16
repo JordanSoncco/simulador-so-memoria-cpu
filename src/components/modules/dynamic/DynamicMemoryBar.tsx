@@ -28,24 +28,29 @@ export function DynamicMemoryBar({
           {blocks.map((b, i) => {
             const w = (b.size / safeTotal) * 100;
             if (b.status === 'free') {
+              const tight = w <= 6;
               return (
                 <div
                   key={`free-${b.base}-${i}`}
                   style={{ width: `${w}%` }}
                   title={`Hueco libre: ${b.size}K (${b.base}K – ${b.base + b.size}K)`}
-                  className="ram-bar-animate h-full hatch-free border-r border-hairline last:border-r-0 flex flex-col items-center justify-center overflow-hidden px-1"
+                  className="ram-bar-animate h-full hatch-free border-r border-hairline last:border-r-0 flex flex-col items-center justify-center overflow-hidden px-0.5"
                 >
-                  {w > 5 && (
-                    <span className="text-[10px] font-mono font-semibold text-free">
-                      {b.size}K
-                    </span>
-                  )}
+                  <span
+                    className={`font-mono font-bold text-free whitespace-nowrap leading-none ${
+                      tight ? 'text-[9px]' : 'text-[10px]'
+                    }`}
+                  >
+                    {b.size}K
+                  </span>
                 </div>
               );
             }
 
             const isClickable = Boolean(onFreeBlock && !b.isOS);
-            const commonClass = `ram-bar-animate h-full border-r border-white/25 last:border-r-0 flex flex-col items-center justify-center overflow-hidden px-1 ${
+            const tight = w <= 6;
+            const ultraTight = w < 3;
+            const commonClass = `ram-bar-animate h-full border-r border-white/25 last:border-r-0 flex flex-col items-center justify-center overflow-hidden px-0.5 ${
               b.isOS ? 'hatch-so text-ink' : 'text-white'
             } ${b.isNew ? 'ring-2 ring-inset ring-white/85' : ''} ${
               isClickable ? 'cursor-pointer hover:brightness-110' : ''
@@ -54,6 +59,27 @@ export function DynamicMemoryBar({
             const style = b.isOS
               ? { width: `${w}%` }
               : { width: `${w}%`, background: getProcessColor(b.colorIdx) };
+
+            const labelContent = (
+              <>
+                <span
+                  className={`font-mono font-bold leading-tight whitespace-nowrap ${
+                    tight ? 'text-[9px]' : 'text-[11px]'
+                  }`}
+                >
+                  {b.name}
+                </span>
+                {!ultraTight && (
+                  <span
+                    className={`font-mono opacity-90 leading-none whitespace-nowrap ${
+                      tight ? 'text-[8px]' : 'text-[9px]'
+                    }`}
+                  >
+                    {b.size}K
+                  </span>
+                )}
+              </>
+            );
 
             if (isClickable && onFreeBlock) {
               return (
@@ -65,12 +91,7 @@ export function DynamicMemoryBar({
                   title={`${b.name}: ${b.size}K (${b.base}K – ${b.base + b.size}K) — Clic para liberar`}
                   className={commonClass}
                 >
-                  {w > 4.5 && (
-                    <>
-                      <span className="text-[11px] font-mono font-bold truncate">{b.name}</span>
-                      <span className="text-[9px] font-mono opacity-85">{b.size}K</span>
-                    </>
-                  )}
+                  {labelContent}
                 </button>
               );
             }
@@ -82,31 +103,47 @@ export function DynamicMemoryBar({
                 title={`${b.name}: ${b.size}K (${b.base}K – ${b.base + b.size}K)`}
                 className={commonClass}
               >
-                {w > 4.5 && (
-                  <>
-                    <span className="text-[11px] font-mono font-bold truncate">{b.name}</span>
-                    <span className="text-[9px] font-mono opacity-85">{b.size}K</span>
-                  </>
-                )}
+                {labelContent}
               </div>
             );
           })}
         </div>
       </div>
 
-      {/* Eje de direcciones Base–Límite */}
-      <div className="relative h-4 text-[10px] font-mono text-muted select-none">
-        {pts.map((pos, idx) => {
+      {/* Eje de direcciones Base–Límite (escalonado si hay marcas muy juntas) */}
+      {(() => {
+        let lastTopPct = -10;
+        let hasStagger = false;
+        const placed = pts.map((pos, idx) => {
           const left = (pos / safeTotal) * 100;
-          const transform =
-            idx === 0 ? 'translateX(0)' : idx === pts.length - 1 ? 'translateX(-100%)' : 'translateX(-50%)';
-          return (
-            <span key={`${pos}-${idx}`} style={{ left: `${left}%`, transform }} className="absolute top-0">
-              {pos}
-            </span>
-          );
-        })}
-      </div>
+          const isStaggered = idx > 0 && idx < pts.length - 1 && left - lastTopPct < 3.8;
+          if (!isStaggered) lastTopPct = left;
+          else hasStagger = true;
+          return { pos, left, isStaggered };
+        });
+
+        return (
+          <div className={`relative ${hasStagger ? 'h-6' : 'h-4'} text-[10px] font-mono text-muted select-none`}>
+            {placed.map(({ pos, left, isStaggered }, idx) => {
+              const transform =
+                idx === 0
+                  ? 'translateX(0)'
+                  : idx === pts.length - 1
+                    ? 'translateX(-100%)'
+                    : 'translateX(-50%)';
+              return (
+                <span
+                  key={`${pos}-${idx}`}
+                  style={{ left: `${left}%`, transform }}
+                  className={`absolute ${isStaggered ? 'top-2.5 text-[9px] opacity-85' : 'top-0'}`}
+                >
+                  {pos}
+                </span>
+              );
+            })}
+          </div>
+        );
+      })()}
     </div>
   );
 }

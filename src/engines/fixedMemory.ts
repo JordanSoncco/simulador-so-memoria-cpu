@@ -13,18 +13,16 @@ import type {
 
 interface InternalPartition extends FixedPartitionSchedule {
   active: { job: FixedJobResult; slice: number } | null;
-  queue: FixedJobResult[];
 }
 
 function pickPartition(
   parts: InternalPartition[],
   size: number,
-  fit: FixedFitAlgo,
-  onlyFree: boolean
+  fit: FixedFitAlgo
 ): number {
   const candidates = parts
     .map((p, idx) => ({ p, idx }))
-    .filter(({ p }) => p.size >= size && (!onlyFree || !p.active));
+    .filter(({ p }) => p.size >= size && !p.active);
 
   if (!candidates.length) return -1;
   if (fit === 'first') return candidates[0].idx;
@@ -49,7 +47,7 @@ function sortQueue(q: FixedJobResult[], sched: MemSchedPolicy): void {
 export function simulateFixedMemory(
   config: FixedConfig & { jobsInput: MemoryJobInput[] }
 ): FixedSimResult {
-  const { osSize, partSizes, jobsInput, queueMode, fitAlgo, schedPolicy, quantumDeci } = config;
+  const { osSize, partSizes, jobsInput, fitAlgo, schedPolicy, quantumDeci } = config;
 
   let base = osSize;
   const parts: InternalPartition[] = partSizes.map((sz, i) => {
@@ -59,7 +57,6 @@ export function simulateFixedMemory(
       size: sz,
       base,
       active: null,
-      queue: [],
       schedule: [],
     };
     base += sz;
@@ -112,11 +109,10 @@ export function simulateFixedMemory(
           text: `T${job.id} (${job.size}K) finalizó y liberó ${p.name} (${p.size}K).`,
         });
       } else if (schedPolicy === 'RR' && slice >= quantumDeci) {
-        const hasWait = queueMode === 'per_partition' ? p.queue.length > 0 : singleQ.length > 0;
-        if (hasWait) {
+        if (singleQ.length > 0) {
           p.active = null;
-          if (queueMode === 'per_partition') p.queue.push(job);
-          else singleQ.push(job);
+          job.assignedPart = null;
+          singleQ.push(job);
           events.push({
             kind: 'swap',
             text: `T${job.id} agotó quantum (${(quantumDeci / 10).toFixed(1)}s) y vuelve a la cola.`,
@@ -137,27 +133,25 @@ export function simulateFixedMemory(
           kind: 'arrive',
           text: `Llegó T${j.id} (${j.size}K, estancia ${(j.durDeci / 10).toFixed(1)}s).`,
         });
-        if (queueMode === 'per_partition') {
-          const idx = pickPartition(parts, j.size, fitAlgo, false);
-          if (idx !== -1) {
-            j.assignedPart = idx;
-            parts[idx].queue.push(j);
-          }
-        } else {
-          singleQ.push(j);
-        }
+        singleQ.push(j);
       });
 
-    // 3. Despacho de procesos hacia particiones libres
-    if (queueMode === 'per_partition') {
-      parts.forEach((p) => {
-        if (!p.active && p.queue.length) {
-          sortQueue(p.queue, schedPolicy);
-          const job = p.queue.shift()!;
+    // 3. Despacho de procesos desde la Cola Única hacia particiones libres
+    sortQueue(singleQ, schedPolicy);
+    let moved = true;
+    while (moved) {
+      moved = false;
+      for (let i = 0; i < singleQ.length; i++) {
+        const job = singleQ[i];
+        const idx = pickPartition(parts, job.size, fitAlgo);
+        if (idx !== -1) {
+          singleQ.splice(i, 1);
+          job.assignedPart = idx;
           if (job.firstStartDeci === null) job.firstStartDeci = t;
-          const fi = p.size - job.size;
-          p.active = { job, slice: 0 };
-          p.schedule.push({
+          const part = parts[idx];
+          const fi = part.size - job.size;
+          part.active = { job, slice: 0 };
+          part.schedule.push({
             jobId: job.id,
             size: job.size,
             startDeci: t,
@@ -167,113 +161,56 @@ export function simulateFixedMemory(
           });
           events.push({
             kind: 'alloc',
-            text: `T${job.id} (${job.size}K) → ${p.name} (${p.size}K) · FI: ${fi}K.`,
+            text: `T${job.id} (${job.size}K) → ${part.name} (${part.size}K) · FI: ${fi}K.`,
           });
-        }
-      });
-    } else {
-      sortQueue(singleQ, schedPolicy);
-      let moved = true;
-      while (moved) {
-        moved = false;
-        for (let i = 0; i < singleQ.length; i++) {
-          const job = singleQ[i];
-          const idx = pickPartition(parts, job.size, fitAlgo, true);
-          if (idx !== -1) {
-            singleQ.splice(i, 1);
-            job.assignedPart = idx;
-            if (job.firstStartDeci === null) job.firstStartDeci = t;
-            const part = parts[idx];
-            const fi = part.size - job.size;
-            part.active = { job, slice: 0 };
-            part.schedule.push({
-              jobId: job.id,
-              size: job.size,
-              startDeci: t,
-              endDeci: t,
-              colorIdx: job.colorIdx,
-              fi,
-            });
-            events.push({
-              kind: 'alloc',
-              text: `T${job.id} (${job.size}K) → ${part.name} (${part.size}K) · FI: ${fi}K.`,
-            });
-            moved = true;
-            break;
-          }
+          moved = true;
+          break;
         }
       }
     }
 
     // 3b. Expulsión SRTF si un trabajo listo tiene menor tiempo restante que uno en ejecución
     if (schedPolicy === 'SRTF') {
-      if (queueMode === 'per_partition') {
-        parts.forEach((p) => {
-          if (!p.active || !p.queue.length) return;
-          sortQueue(p.queue, 'SRTF');
-          if (p.queue[0].remaining < p.active.job.remaining) {
-            const best = p.queue.shift()!;
-            const victim = p.active.job;
-            p.queue.push(victim);
-            if (best.firstStartDeci === null) best.firstStartDeci = t;
-            const fi = p.size - best.size;
-            p.active = { job: best, slice: 0 };
-            p.schedule.push({
-              jobId: best.id,
-              size: best.size,
+      let swapped = true;
+      while (swapped && singleQ.length > 0) {
+        swapped = false;
+        sortQueue(singleQ, 'SRTF');
+        for (let i = 0; i < singleQ.length; i++) {
+          const cand = singleQ[i];
+          const victims = parts
+            .filter((p) => p.active && p.size >= cand.size && p.active.job.remaining > cand.remaining)
+            .sort((a, b) => {
+              const remDiff = b.active!.job.remaining - a.active!.job.remaining;
+              if (remDiff !== 0) return remDiff;
+              if (fitAlgo === 'best') return a.size - b.size || a.index - b.index;
+              if (fitAlgo === 'worst') return b.size - a.size || a.index - b.index;
+              return a.index - b.index;
+            });
+
+          if (victims.length) {
+            const part = victims[0];
+            const victim = part.active!.job;
+            singleQ.splice(i, 1);
+            victim.assignedPart = null;
+            singleQ.push(victim);
+            cand.assignedPart = part.index;
+            if (cand.firstStartDeci === null) cand.firstStartDeci = t;
+            const fi = part.size - cand.size;
+            part.active = { job: cand, slice: 0 };
+            part.schedule.push({
+              jobId: cand.id,
+              size: cand.size,
               startDeci: t,
               endDeci: t,
-              colorIdx: best.colorIdx,
+              colorIdx: cand.colorIdx,
               fi,
             });
             events.push({
               kind: 'swap',
-              text: `SRTF: T${best.id} (${(best.remaining / 10).toFixed(1)}s rest.) expulsa a T${victim.id} (${(victim.remaining / 10).toFixed(1)}s rest.) en ${p.name}.`,
+              text: `SRTF: T${cand.id} (${(cand.remaining / 10).toFixed(1)}s rest.) expulsa a T${victim.id} (${(victim.remaining / 10).toFixed(1)}s rest.) en ${part.name}.`,
             });
-          }
-        });
-      } else {
-        let swapped = true;
-        while (swapped && singleQ.length > 0) {
-          swapped = false;
-          sortQueue(singleQ, 'SRTF');
-          for (let i = 0; i < singleQ.length; i++) {
-            const cand = singleQ[i];
-            const victims = parts
-              .filter((p) => p.active && p.size >= cand.size && p.active.job.remaining > cand.remaining)
-              .sort((a, b) => {
-                const remDiff = b.active!.job.remaining - a.active!.job.remaining;
-                if (remDiff !== 0) return remDiff;
-                if (fitAlgo === 'best') return a.size - b.size || a.index - b.index;
-                if (fitAlgo === 'worst') return b.size - a.size || a.index - b.index;
-                return a.index - b.index;
-              });
-
-            if (victims.length) {
-              const part = victims[0];
-              const victim = part.active!.job;
-              singleQ.splice(i, 1);
-              victim.assignedPart = null;
-              singleQ.push(victim);
-              cand.assignedPart = part.index;
-              if (cand.firstStartDeci === null) cand.firstStartDeci = t;
-              const fi = part.size - cand.size;
-              part.active = { job: cand, slice: 0 };
-              part.schedule.push({
-                jobId: cand.id,
-                size: cand.size,
-                startDeci: t,
-                endDeci: t,
-                colorIdx: cand.colorIdx,
-                fi,
-              });
-              events.push({
-                kind: 'swap',
-                text: `SRTF: T${cand.id} (${(cand.remaining / 10).toFixed(1)}s rest.) expulsa a T${victim.id} (${(victim.remaining / 10).toFixed(1)}s rest.) en ${part.name}.`,
-              });
-              swapped = true;
-              break;
-            }
+            swapped = true;
+            break;
           }
         }
       }
@@ -298,7 +235,6 @@ export function simulateFixedMemory(
           jobSize: j.size,
           colorIdx: j.colorIdx,
           fi: f,
-          q: p.queue.map((x) => x.id),
         };
       }
       freeMem += p.size;
@@ -310,14 +246,10 @@ export function simulateFixedMemory(
         jobSize: 0,
         colorIdx: -1,
         fi: 0,
-        q: p.queue.map((x) => x.id),
       };
     });
 
-    const waitCnt =
-      queueMode === 'per_partition'
-        ? parts.reduce((s, p) => s + p.queue.length, 0)
-        : singleQ.length;
+    const waitCnt = singleQ.length;
     const fe = waitCnt > 0 ? freeMem : 0;
     const occ = osSize + jobsMem;
 
@@ -411,6 +343,5 @@ export function simulateFixedMemory(
     avgFIPct: avg((x) => x.fiPct),
     avgFE: avg((x) => x.fe),
     avgFEPct: avg((x) => x.fePct),
-    queueMode,
   };
 }

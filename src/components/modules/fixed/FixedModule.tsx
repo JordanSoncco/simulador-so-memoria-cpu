@@ -5,7 +5,6 @@ import { usePlayback } from '../../../hooks/usePlayback';
 import type {
   FixedConfig,
   FixedFitAlgo,
-  FixedQueueMode,
   MemSchedPolicy,
   MemoryJobInput,
 } from '../../../types/simulation';
@@ -45,7 +44,6 @@ export function FixedModule({
   const [partSizes, setPartSizes] = useState<number[]>(() => [...initial.partSizes]);
   const [fitAlgo, setFitAlgo] = useState<FixedFitAlgo>(initial.fitAlgo);
   const [schedPolicy, setSchedPolicy] = useState<MemSchedPolicy>(initial.schedPolicy);
-  const [queueMode, setQueueMode] = useState<FixedQueueMode>(initial.queueMode);
   const [quantumText, setQuantumText] = useState((initial.quantumDeci / 10).toFixed(1));
   const [jobs, setJobs] = useState<MemoryJobInput[]>(() => initial.jobs.map((j) => ({ ...j })));
 
@@ -60,10 +58,9 @@ export function FixedModule({
       partSizes: partSizes.length ? partSizes : [4, 10, 16],
       fitAlgo,
       schedPolicy,
-      queueMode,
       quantumDeci: Math.max(1, Math.round((parseFloat(quantumText) || 0.3) * 10)),
     };
-  }, [osSize, partSizes, fitAlgo, schedPolicy, queueMode, quantumText]);
+  }, [osSize, partSizes, fitAlgo, schedPolicy, quantumText]);
 
   const sim = useMemo(
     () => simulateFixedMemory({ ...config, jobsInput: jobs }),
@@ -111,7 +108,6 @@ export function FixedModule({
     setPartSizes([...p.partSizes]);
     setFitAlgo(p.fitAlgo);
     setSchedPolicy(p.schedPolicy);
-    setQueueMode(p.queueMode);
     setQuantumText((p.quantumDeci / 10).toFixed(1));
     setJobs(p.jobs.map((j) => ({ ...j })));
     playback.seek(0);
@@ -329,37 +325,21 @@ export function FixedModule({
             </label>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 items-end">
-            <label className={schedPolicy === 'RR' ? 'block' : 'col-span-2 block'}>
+          {schedPolicy === 'RR' && (
+            <label className="block">
               <span className="block text-[10px] font-semibold uppercase text-muted mb-1">
-                Modo de Colas
+                Quantum (s)
               </span>
-              <select
-                value={queueMode}
-                onChange={(e) => setQueueMode(e.target.value as FixedQueueMode)}
-                className="w-full rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs font-medium"
-              >
-                <option value="per_partition">Cola por Partición</option>
-                <option value="single">Cola Única</option>
-              </select>
+              <input
+                type="number"
+                step="0.1"
+                min={0.1}
+                value={quantumText}
+                onChange={(e) => setQuantumText(e.target.value)}
+                className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs font-mono"
+              />
             </label>
-
-            {schedPolicy === 'RR' && (
-              <label className="block">
-                <span className="block text-[10px] font-semibold uppercase text-muted mb-1">
-                  Quantum (s)
-                </span>
-                <input
-                  type="number"
-                  step="0.1"
-                  min={0.1}
-                  value={quantumText}
-                  onChange={(e) => setQuantumText(e.target.value)}
-                  className="no-spinner w-full rounded-lg bg-subtle border border-hairline px-2 py-1.5 text-xs font-mono"
-                />
-              </label>
-            )}
-          </div>
+          )}
 
           <JobEditorList
             mode="memory"
@@ -420,7 +400,6 @@ export function FixedModule({
                 osSize={sim.osSize}
                 totalMem={sim.totalMem}
                 snapshot={snap}
-                queueMode={sim.queueMode}
               />
 
               <MemoryDonut

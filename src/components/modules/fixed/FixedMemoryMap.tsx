@@ -1,11 +1,10 @@
-import type { FixedQueueMode, FixedSnapshot } from '../../../types/simulation';
+import type { FixedSnapshot } from '../../../types/simulation';
 import { formatPct, getProcessColor } from '../../../utils/colors';
 
 interface FixedMemoryMapProps {
   osSize: number;
   totalMem: number;
   snapshot: FixedSnapshot;
-  queueMode: FixedQueueMode;
   compact?: boolean;
 }
 
@@ -13,7 +12,6 @@ export function FixedMemoryMap({
   osSize,
   totalMem,
   snapshot,
-  queueMode,
   compact = false,
 }: FixedMemoryMapProps) {
   const heightBudget = compact ? 165 : 250;
@@ -89,43 +87,23 @@ export function FixedMemoryMap({
         })}
       </div>
 
-      {/* Colas de espera */}
-      <div className="text-xs space-y-1">
-        {queueMode === 'single' ? (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[10px] uppercase font-bold text-muted">Cola Única:</span>
-            {snapshot.singleQ.length ? (
-              snapshot.singleQ.map((id) => (
-                <span
-                  key={id}
-                  className="px-1.5 py-0.5 rounded bg-subtle border border-hairline font-mono text-[11px] text-ink"
-                >
-                  T{id}
-                </span>
-              ))
-            ) : (
-              <span className="text-muted text-[11px]">Vacía</span>
-            )}
-          </div>
-        ) : (
-          snapshot.partStates.map((p) => (
-            <div key={p.name} className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[10px] font-mono font-bold text-muted w-9">{p.name}:</span>
-              {p.q.length ? (
-                p.q.map((id) => (
-                  <span
-                    key={id}
-                    className="px-1.5 py-0.5 rounded bg-subtle border border-hairline font-mono text-[11px] text-ink"
-                  >
-                    T{id}
-                  </span>
-                ))
-              ) : (
-                <span className="text-muted text-[11px]">—</span>
-              )}
-            </div>
-          ))
-        )}
+      {/* Cola de espera */}
+      <div className="text-xs">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-[10px] uppercase font-bold text-muted">Cola de Espera:</span>
+          {snapshot.singleQ.length ? (
+            snapshot.singleQ.map((id) => (
+              <span
+                key={id}
+                className="px-1.5 py-0.5 rounded bg-subtle border border-hairline font-mono text-[11px] text-ink"
+              >
+                T{id}
+              </span>
+            ))
+          ) : (
+            <span className="text-muted text-[11px]">Vacía</span>
+          )}
+        </div>
       </div>
     </div>
   );

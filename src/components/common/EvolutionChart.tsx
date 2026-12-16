@@ -171,10 +171,11 @@ export function EvolutionChart({
 
             const isSel = i === activeIdx;
             const isHover = i === hoverIdx;
+            const tickStep = snapshots.length <= 18 ? 1 : Math.ceil(snapshots.length / 14);
+            const minGapToLast = Math.max(2, Math.ceil(tickStep * 0.7));
             const showTick =
-              snapshots.length <= 18 ||
-              i % Math.ceil(snapshots.length / 14) === 0 ||
-              i === snapshots.length - 1;
+              i === snapshots.length - 1 ||
+              (i % tickStep === 0 && snapshots.length - 1 - i >= minGapToLast);
 
             return (
               <g

@@ -98,7 +98,6 @@ export function FixedCompareView({
                   osSize={sim.osSize}
                   totalMem={sim.totalMem}
                   snapshot={snap}
-                  queueMode={sim.queueMode}
                   compact
                 />
               </div>

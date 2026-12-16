@@ -7,7 +7,7 @@ import type {
   DynamicTemporalResult,
   MemoryJobInput,
 } from '../../../types/simulation';
-import { formatDeci } from '../../../utils/colors';
+import { formatDeci, getProcessColor } from '../../../utils/colors';
 import { EventNarrator } from '../../common/EventNarrator';
 import { EvolutionChart } from '../../common/EvolutionChart';
 import { MemoryDonut } from '../../common/MemoryDonut';
@@ -40,8 +40,21 @@ export function DynamicTemporalView({
 }: DynamicTemporalViewProps) {
   const [subView, setSubView] = useState<DynamicSubView>('live');
   const [unit, setUnit] = useState<'pct' | 'kb'>('pct');
+  const [tableMode, setTableMode] = useState<'events' | 'ticks'>('events');
 
   const snap = sim.snapshots[playback.index] ?? sim.snapshots[0];
+
+  const timeRows = useMemo(() => {
+    return tableMode === 'events'
+      ? sim.transitions.map((tr) => ({
+          lbl: `${formatDeci(tr.startDeci)}–${formatDeci(tr.endDeci)}s`,
+          s: tr.snap,
+        }))
+      : sim.snapshots.map((s) => ({
+          lbl: `${formatDeci(s.tDeci)}s`,
+          s,
+        }));
+  }, [tableMode, sim]);
 
   const kpis: KpiCardData[] = [
     {
@@ -170,8 +183,8 @@ export function DynamicTemporalView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-            <div className="xl:col-span-4 bg-surface border border-hairline rounded-2xl p-4 flex flex-col justify-between gap-3">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+            <div className="xl:col-span-4 bg-surface border border-hairline rounded-2xl p-4 space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
                 Distribución en t={formatDeci(snap.tDeci)}s
               </h3>
@@ -182,13 +195,19 @@ export function DynamicTemporalView({
                 free={snap.freeMem}
                 showInternalFrag={false}
               />
-              <div className="text-xs text-muted flex items-center justify-between bg-subtle border border-hairline rounded-xl px-3 py-2 font-mono">
-                <span>Compactaciones:</span>
-                <strong className="text-ink">{sim.compactions}</strong>
+              <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+                <div className="bg-subtle border border-hairline rounded-xl px-3 py-2 flex items-center justify-between">
+                  <span className="font-sans text-muted">Huecos:</span>
+                  <strong className="text-ink">{snap.holeCount}</strong>
+                </div>
+                <div className="bg-subtle border border-hairline rounded-xl px-3 py-2 flex items-center justify-between">
+                  <span className="font-sans text-muted">Compact.:</span>
+                  <strong className="text-ink">{sim.compactions}</strong>
+                </div>
               </div>
             </div>
 
-            <div className="xl:col-span-8 bg-surface border border-hairline rounded-2xl p-4 space-y-4">
+            <div className="xl:col-span-8 bg-surface border border-hairline rounded-2xl p-4">
               <EvolutionChart
                 snapshots={sim.snapshots}
                 totalMem={sim.totalMem}
@@ -199,66 +218,202 @@ export function DynamicTemporalView({
                 showInternalFrag={false}
                 title="Evolución de Ocupación y Fragmentación Externa"
               />
-
-              <DynamicGantt
-                jobs={sim.jobs}
-                snapshots={sim.snapshots}
-                maxDeci={sim.maxDeci}
-                currentDeci={snap.tDeci}
-                onSelectDeci={(d) => {
-                  const idx = sim.snapshots.findIndex((x) => x.tDeci === d);
-                  if (idx >= 0) playback.seek(idx);
-                }}
-              />
             </div>
+          </div>
+
+          <div className="bg-surface border border-hairline rounded-2xl p-4">
+            <DynamicGantt
+              jobs={sim.jobs}
+              snapshots={sim.snapshots}
+              maxDeci={sim.maxDeci}
+              currentDeci={snap.tDeci}
+              onSelectDeci={(d) => {
+                const idx = sim.snapshots.findIndex((x) => x.tDeci === d);
+                if (idx >= 0) playback.seek(idx);
+              }}
+            />
           </div>
         </div>
       )}
 
       {subView === 'table' && (
-        <div className="bg-surface border border-hairline rounded-2xl p-4 space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
-            Indicadores por Transición (Cuantitativo y Porcentual)
-          </h3>
-          <ResponsiveTable caption="Indicadores por transición en particiones dinámicas">
-            <thead className="border-b border-hairline text-[10px] font-sans uppercase text-muted">
-              <tr>
-                <th className="py-2 px-2">t (s)</th>
-                <th className="py-2 px-2">Ocupado</th>
-                <th className="py-2 px-2">Libre</th>
-                <th className="py-2 px-2">FI</th>
-                <th className="py-2 px-2 text-fe">Frag. Ext</th>
-                <th className="py-2 px-2">Huecos</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-hairline">
+        <div className="space-y-4">
+          <div className="bg-surface border border-hairline rounded-2xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+                Secuencia de Estados de Memoria
+              </h3>
+              <span className="text-[11px] text-muted">
+                Haz clic en una tarjeta para inspeccionar en vivo
+              </span>
+            </div>
+            <div className="flex gap-2.5 overflow-x-auto studio-scroll pb-1">
               {sim.transitions.map((tr) => {
                 const s = tr.snap;
+                const idx = sim.snapshots.findIndex((x) => x.tDeci === s.tDeci);
                 return (
-                  <tr key={`${tr.startDeci}-${tr.endDeci}`}>
-                    <th className="py-1.5 px-2 font-semibold text-ink">
-                      {formatDeci(tr.startDeci)}–{formatDeci(tr.endDeci)}
-                    </th>
-                    <td data-label="Ocupado" className="py-1.5 px-2">
-                      {s.occ}K ({s.occPct.toFixed(1)}%)
-                    </td>
-                    <td data-label="Libre" className="py-1.5 px-2">
-                      {s.freeMem}K ({s.freePct.toFixed(1)}%)
-                    </td>
-                    <td data-label="FI" className="py-1.5 px-2 text-muted">
-                      0K (0.0%)
-                    </td>
-                    <td data-label="Frag. Ext" className="py-1.5 px-2 text-fe">
-                      {s.fe}K ({s.fePct.toFixed(1)}%)
-                    </td>
-                    <td data-label="Huecos" className="py-1.5 px-2">
-                      {s.holeCount}
-                    </td>
-                  </tr>
+                  <button
+                    key={`${tr.startDeci}-${tr.endDeci}`}
+                    type="button"
+                    onClick={() => {
+                      playback.seek(idx >= 0 ? idx : 0);
+                      setSubView('live');
+                    }}
+                    className="min-w-[152px] text-left rounded-xl border border-hairline bg-subtle p-2.5 hover:border-accent transition-colors shrink-0"
+                  >
+                    <div className="font-mono text-[11px] font-bold text-ink mb-1.5">
+                      t={formatDeci(tr.startDeci)}–{formatDeci(tr.endDeci)}s
+                    </div>
+                    <div className="space-y-1 text-[10px] font-mono">
+                      {s.blocks.map((b, bi) =>
+                        b.status === 'free' ? (
+                          <div
+                            key={`free-${b.base}-${bi}`}
+                            className="flex justify-between px-1.5 py-0.5 rounded bg-free/15 text-free border border-free/30"
+                          >
+                            <span>Libre</span>
+                            <span>{b.size}K</span>
+                          </div>
+                        ) : (
+                          <div
+                            key={`${b.name}-${b.base}-${bi}`}
+                            className="flex justify-between px-1.5 py-0.5 rounded text-white"
+                            style={{
+                              background: b.isOS ? '#475569' : getProcessColor(b.colorIdx),
+                            }}
+                          >
+                            <span>{b.name}</span>
+                            <span>{b.size}K</span>
+                          </div>
+                        )
+                      )}
+                    </div>
+                    <div className="mt-1.5 text-[10px] font-mono text-muted flex justify-between">
+                      <span>FE:{s.fe}K</span>
+                      <span>{s.occPct.toFixed(0)}%</span>
+                    </div>
+                  </button>
                 );
               })}
-            </tbody>
-          </ResponsiveTable>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            <div className="xl:col-span-7 bg-surface border border-hairline rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+                  Indicadores por Instante (K y %)
+                </h3>
+                <div className="inline-flex rounded-lg bg-canvas p-0.5 border border-hairline text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setTableMode('events')}
+                    className={`px-2.5 py-0.5 rounded font-semibold ${
+                      tableMode === 'events' ? 'bg-surface text-ink shadow-xs' : 'text-muted'
+                    }`}
+                  >
+                    Cambios
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTableMode('ticks')}
+                    className={`px-2.5 py-0.5 rounded font-semibold ${
+                      tableMode === 'ticks' ? 'bg-surface text-ink shadow-xs' : 'text-muted'
+                    }`}
+                  >
+                    0.1s
+                  </button>
+                </div>
+              </div>
+
+              <ResponsiveTable caption="Indicadores cuantitativos y porcentuales por instante en particiones dinámicas">
+                <thead className="border-b border-hairline text-[10px] font-sans uppercase text-muted">
+                  <tr>
+                    <th className="py-2 px-2">t (s)</th>
+                    <th className="py-2 px-2">Ocupado</th>
+                    <th className="py-2 px-2">Libre</th>
+                    <th className="py-2 px-2">FI</th>
+                    <th className="py-2 px-2 text-fe">Frag. Ext</th>
+                    <th className="py-2 px-2">Huecos</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-hairline">
+                  {timeRows.map(({ lbl, s }) => (
+                    <tr key={lbl}>
+                      <th className="py-1.5 px-2 font-semibold text-ink">{lbl}</th>
+                      <td data-label="Ocupado" className="py-1.5 px-2">
+                        {s.occ}K <span className="text-muted">({s.occPct.toFixed(1)}%)</span>
+                      </td>
+                      <td data-label="Libre" className="py-1.5 px-2">
+                        {s.freeMem}K <span className="text-muted">({s.freePct.toFixed(1)}%)</span>
+                      </td>
+                      <td data-label="FI" className="py-1.5 px-2 text-muted">
+                        0K (0.0%)
+                      </td>
+                      <td data-label="Frag. Ext" className="py-1.5 px-2 text-fe">
+                        {s.fe}K ({s.fePct.toFixed(1)}%)
+                      </td>
+                      <td data-label="Huecos" className="py-1.5 px-2">
+                        {s.holeCount}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </ResponsiveTable>
+            </div>
+
+            <div className="xl:col-span-5 bg-surface border border-hairline rounded-2xl p-4 space-y-3">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+                Retorno y Espera por Trabajo
+              </h3>
+              <ResponsiveTable caption="Resultados de retorno y espera por trabajo en particiones dinámicas">
+                <thead className="border-b border-hairline text-[10px] font-sans uppercase text-muted">
+                  <tr>
+                    <th className="py-2 px-2">ID</th>
+                    <th className="py-2 px-2">Intervalo</th>
+                    <th className="py-2 px-2">Retorno</th>
+                    <th className="py-2 px-2">Espera</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-hairline">
+                  {sim.jobs.map((j) => {
+                    if (j.rejected) {
+                      return (
+                        <tr key={j.id} className="text-fi">
+                          <th className="py-1.5 px-2 font-bold">
+                            T{j.id} <span className="font-normal">{j.size}K</span>
+                          </th>
+                          <td colSpan={3} className="py-1.5 px-2">
+                            Excede RAM de usuario
+                          </td>
+                        </tr>
+                      );
+                    }
+                    const ret = ((j.endDeci ?? 0) - j.arrDeci) / 10;
+                    const wait = ((j.endDeci ?? 0) - j.arrDeci - j.durDeci) / 10;
+                    return (
+                      <tr key={j.id}>
+                        <th className="py-1.5 px-2 font-bold text-ink">
+                          T{j.id} <span className="text-muted font-normal">{j.size}K</span>
+                        </th>
+                        <td data-label="Intervalo" className="py-1.5 px-2 text-muted">
+                          {j.firstStartDeci !== null && j.endDeci !== null
+                            ? `${formatDeci(j.firstStartDeci)}–${formatDeci(j.endDeci)}s`
+                            : '—'}
+                        </td>
+                        <td data-label="Retorno" className="py-1.5 px-2 font-bold text-ink">
+                          {ret.toFixed(1)}s
+                        </td>
+                        <td data-label="Espera" className="py-1.5 px-2">
+                          {Math.max(0, wait).toFixed(1)}s
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </ResponsiveTable>
+            </div>
+          </div>
         </div>
       )}
 
